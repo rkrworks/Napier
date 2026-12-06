@@ -4,6 +4,7 @@ from app.scrapers.parse import (
     build_google_flights_url,
     extract_numeric_price,
     extract_price_insights,
+    is_trusted_google_flights_url,
     parse_serpapi_flights,
 )
 
@@ -161,3 +162,24 @@ def test_parse_serpapi_formatted_price_and_extracted_price():
     insights = extract_price_insights(payload)
     assert insights["lowest_price"] == 4890
     assert insights["price_level"] == "low"
+
+
+def test_strict_google_flights_hostname_validation():
+    assert is_trusted_google_flights_url("https://www.google.com/travel/flights?hl=en") is True
+    assert is_trusted_google_flights_url("https://google.com/travel/flights?q=del+bom") is True
+    assert is_trusted_google_flights_url("https://evil.example/?ref=google.com/travel/flights") is False
+    assert is_trusted_google_flights_url("https://google.com.evil.example/travel/flights") is False
+    assert is_trusted_google_flights_url("http://www.google.com/travel/flights") is False
+    assert is_trusted_google_flights_url("https://www.google.com/search?q=flights") is False
+
+    malicious_payload = {
+        "best_flights": [
+            {
+                "price": 5000,
+                "flights": [{"airline": "IndiGo", "flight_number": "6E 101"}],
+                "link": "https://evil.example/?ref=google.com",
+            }
+        ]
+    }
+    quotes = parse_serpapi_flights(malicious_payload, "DEL", "BOM", "2026-12-20")
+    assert quotes[0]["booking_url"].startswith("https://www.google.com/travel/flights?")

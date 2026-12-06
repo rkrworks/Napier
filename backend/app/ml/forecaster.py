@@ -60,18 +60,39 @@ class PriceForecaster:
     def __init__(self):
         self.transformer = HolidayFeatureTransformer()
 
-    def predict_route_fare(self, origin: str, destination: str, current_live_base: float) -> dict[str, Any]:
+    def predict_route_fare(
+        self,
+        origin: str,
+        destination: str,
+        current_live_base: float,
+        departure_date: str | None = None,
+    ) -> dict[str, Any]:
         if not current_live_base or current_live_base <= 0:
             raise ValueError("A live base fare is required to project prices.")
 
         base = float(current_live_base)
         today = datetime.datetime.now(datetime.timezone.utc).date()
-        f1 = self.transformer.get_holiday_features(today + datetime.timedelta(days=1))
-        f7 = self.transformer.get_holiday_features(today + datetime.timedelta(days=7))
+        target_date = today + datetime.timedelta(days=7)
+        if departure_date:
+            try:
+                target_date = datetime.date.fromisoformat(departure_date)
+            except ValueError as exc:
+                raise ValueError("departure_date must be YYYY-MM-DD") from exc
+
+        f_near = self.transformer.get_holiday_features(today + datetime.timedelta(days=1))
+        f_target = self.transformer.get_holiday_features(target_date)
+
+        # Blend near-term window with target departure-date holiday demand when departure_date is supplied.
+        pct_24h = (
+            round(max(f_near["impact_factor_pct"], f_target["impact_factor_pct"] * 0.45), 1)
+            if departure_date
+            else f_near["impact_factor_pct"]
+        )
+        pct_7d = f_target["impact_factor_pct"]
 
         p1h = round(base * 1.002, 2)
-        p24h = round(base * (1 + f1["impact_factor_pct"] / 100), 2)
-        p7d = round(base * (1 + f7["impact_factor_pct"] / 100), 2)
+        p24h = round(base * (1 + pct_24h / 100), 2)
+        p7d = round(base * (1 + pct_7d / 100), 2)
 
         corridors = {
             "1h": {"lower": round(p1h * 0.955, 2), "upper": round(p1h * 1.045, 2)},
@@ -79,7 +100,7 @@ class PriceForecaster:
             "7d": {"lower": round(p7d * 0.88, 2), "upper": round(p7d * 1.12, 2)},
         }
 
-        impact = f7["impact_factor_pct"]
+        impact = pct_7d
         if impact >= 15.0 or p7d > p24h * 1.08:
             rec, badge = "GREAT TIME TO BOOK", "SURGE_WARNING"
             advice = f"Prices projected to rise up to +{impact}% on holiday/festival demand. Booking now locks in today's live fare."
@@ -101,7 +122,7 @@ class PriceForecaster:
             "confidence_corridors": corridors,
             "holiday_impact_factor": f"+{impact}%",
             "holiday_impact_pct": impact,
-            "festival_name": f7["festival_name"],
+            "festival_name": f_target["festival_name"],
             "recommendation": rec,
             "advice_text": advice,
             "status_badge": badge,

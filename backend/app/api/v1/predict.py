@@ -41,7 +41,12 @@ async def get_price_prediction(
     else:
         base_price = min_quote_price
 
-    result = forecaster.predict_route_fare(origin, destination, current_live_base=base_price)
+    result = forecaster.predict_route_fare(
+        origin,
+        destination,
+        current_live_base=base_price,
+        departure_date=dep_date,
+    )
     result["live_carrier_quotes"] = quotes
     result["departure_date"] = dep_date
     result["google_flights_url"] = canonical_url or build_google_flights_url(origin, destination, dep_date)

@@ -100,5 +100,5 @@ def search_airports(q: str, limit: int = 8) -> list[dict]:
     out = []
     for code, (city, country) in AIRPORTS.items():
         if code.lower().startswith(q) or city.lower().startswith(q):
-            out.append({"code": code, "city": city, "country": country})
+            out.append({"iata": code, "code": code, "city": city, "country": country})
     return out[:limit]

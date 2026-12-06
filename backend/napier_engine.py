@@ -1,5 +1,5 @@
 """Computes the Jevons airfare index from archived `raw_flight_prices` and writes `airfare_index_metrics`."""
-from datetime import datetime, timezone
+from datetime import date as date_cls, datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
@@ -22,11 +22,15 @@ def calculate_jevons_index(current_prices: np.ndarray, base_prices: np.ndarray) 
     return round(float(np.exp(np.mean(np.log(current_prices / base_prices))) * 100.0), 4)
 
 
-def run_napier_engine() -> None:
+def run_napier_engine(target_date: str | None = None) -> None:
     if supabase_client is None:
         raise RuntimeError("SUPABASE_URL / SUPABASE_KEY must be set.")
 
-    # Page through raw_flight_prices with .range() until no more rows return
+    calc_date = date_cls.fromisoformat(target_date) if target_date else datetime.now(timezone.utc).date()
+    day_start = datetime(calc_date.year, calc_date.month, calc_date.day, tzinfo=timezone.utc)
+    day_end = day_start + timedelta(days=1)
+
+    # Page through raw_flight_prices for the target UTC scraped_at day
     page_size = 1000
     all_rows = []
     start = 0
@@ -34,6 +38,8 @@ def run_napier_engine() -> None:
         res = (
             supabase_client.table("raw_flight_prices")
             .select("*")
+            .gte("scraped_at", day_start.isoformat())
+            .lt("scraped_at", day_end.isoformat())
             .range(start, start + page_size - 1)
             .execute()
         )
@@ -45,11 +51,17 @@ def run_napier_engine() -> None:
 
     data = all_rows
     if not data:
-        print("No raw records found.")
+        print(f"No raw records found for {calc_date.isoformat()}.")
         return
 
     df = pd.DataFrame(data)
+    df = df[pd.to_numeric(df["price"], errors="coerce") > 0]
+    if df.empty:
+        print(f"No positive price records found for {calc_date.isoformat()}.")
+        return
+
     records = []
+    calc_date_str = calc_date.isoformat()
     for (route_code, lead), group in df.groupby(["route_code", "lead_time_days"]):
         clean = remove_outliers_iqr(group, "price")
         if clean.empty:
@@ -61,7 +73,7 @@ def run_napier_engine() -> None:
         # relative to the benchmark base fare (4000 INR), rather than a calendar month-over-month delta.
         # 'avg_total_fare' is preserved in the schema for parity with raw price aggregation.
         records.append({
-            "calculation_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            "calculation_date": calc_date_str,
             "route_code": route_code,
             "lead_time_days": int(lead),
             "sample_count": len(clean),
@@ -72,8 +84,11 @@ def run_napier_engine() -> None:
         })
 
     if records:
-        supabase_client.table("airfare_index_metrics").insert(records).execute()
-        print(f"Uploaded {len(records)} index rows.")
+        supabase_client.table("airfare_index_metrics").upsert(
+            records,
+            on_conflict="calculation_date,route_code,lead_time_days",
+        ).execute()
+        print(f"Upserted {len(records)} index rows for {calc_date_str}.")
 
 
 if __name__ == "__main__":

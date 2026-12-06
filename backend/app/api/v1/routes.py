@@ -1,8 +1,11 @@
+import logging
+
 from fastapi import APIRouter, HTTPException, Query
 
 from app.core.db import supabase_client
 from app.data.airports import city_of, resolve_route, search_airports
 
+logger = logging.getLogger("napier.routes")
 router = APIRouter()
 
 
@@ -37,5 +40,6 @@ def index_trends(route: str = Query(..., pattern=r"^[A-Za-z]{3}-[A-Za-z]{3}$"), 
             or []
         )
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Database query failed: {exc}")
+        logger.exception("Database query failed for index-trends route=%s lead_time=%s: %s", route, lead_time, exc)
+        raise HTTPException(status_code=502, detail="Database query failed. Please try again later.")
     return {"route": route.upper(), "lead_time_days": lead_time, "total_datapoints": len(rows), "data": rows}

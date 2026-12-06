@@ -45,3 +45,11 @@ def test_forecaster_route_fare_2027():
     assert res["predicted_price_1h"] > 0
     assert res["predicted_price_24h"] > 0
     assert res["predicted_price_7d"] > 0
+
+
+def test_forecaster_uses_departure_date():
+    forecaster = PriceForecaster()
+    res = forecaster.predict_route_fare("DEL", "BOM", current_live_base=5000.0, departure_date="2027-10-29")
+    assert "Diwali" in (res["festival_name"] or "")
+    assert res["holiday_impact_pct"] >= 18.4
+    assert res["predicted_price_7d"] > 5000.0

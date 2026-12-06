@@ -23,4 +23,5 @@ def test_rejects_garbage_and_same_airport():
 
 
 def test_airport_search():
-    assert any(a["code"] == "HYD" for a in search_airports("hyd"))
+    results = search_airports("hyd")
+    assert any(a["code"] == "HYD" and a["iata"] == "HYD" for a in results)

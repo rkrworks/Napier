@@ -1,6 +1,6 @@
 from typing import Any, List, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
 
 
 class CarrierQuote(BaseModel):
@@ -17,10 +17,16 @@ class CarrierQuote(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    message: str
-    origin: str
-    destination: str
-    date: Optional[str] = None
+    message: str = Field(..., min_length=1, max_length=1000)
+    origin: str = Field(..., pattern=r"^[A-Za-z]{3}$")
+    destination: str = Field(..., pattern=r"^[A-Za-z]{3}$")
+    date: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+    @model_validator(mode="after")
+    def _validate_distinct_airports(self) -> "ChatRequest":
+        if self.origin.upper() == self.destination.upper():
+            raise ValueError("origin and destination must differ")
+        return self
 
 
 class ChatResponse(BaseModel):

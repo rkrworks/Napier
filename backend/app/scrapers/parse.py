@@ -1,7 +1,33 @@
 """Pure helpers (no network, no third-party imports): Google Flights links + SerpApi parsing."""
 import re
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import parse_qsl, quote, urlencode, urlparse, urlunparse
+
+
+def is_trusted_google_flights_url(url: str | None) -> bool:
+    """Verify URL uses HTTPS and points to an authentic google.com hostname."""
+    if not url or not isinstance(url, str):
+        return False
+    try:
+        parsed = urlparse(url.strip())
+    except ValueError:
+        return False
+    if parsed.scheme != "https":
+        return False
+    host = (parsed.hostname or "").lower()
+    if host != "google.com" and not host.endswith(".google.com"):
+        return False
+    return parsed.path.startswith("/travel/flights")
+
+
+def _append_google_flights_params(url: str, gl: str) -> str:
+    parsed = urlparse(url.strip())
+    params = dict(parse_qsl(parsed.query, keep_blank_values=True))
+    if gl and "gl" not in params:
+        params["gl"] = gl
+    if "curr" not in params:
+        params["curr"] = "INR"
+    return urlunparse(parsed._replace(query=urlencode(params)))
 
 
 def extract_numeric_price(val: Any) -> int | None:
@@ -87,12 +113,8 @@ def parse_serpapi_flights(
         departure_token = it.get("departure_token")
         direct_link = it.get("link") or it.get("google_flights_url")
 
-        if direct_link and ("google.com/travel/flights" in direct_link or "google.com" in direct_link):
-            booking_url = direct_link
-            if "gl=" not in booking_url:
-                booking_url += f"&gl={gl}"
-            if "curr=" not in booking_url:
-                booking_url += "&curr=INR"
+        if is_trusted_google_flights_url(direct_link):
+            booking_url = _append_google_flights_params(direct_link, gl)
         else:
             booking_url = build_google_flights_url(
                 origin,

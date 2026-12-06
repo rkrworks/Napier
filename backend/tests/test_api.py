@@ -59,3 +59,47 @@ def test_chat_cheapest(monkeypatch):
     _patch(monkeypatch, QUOTES)
     body = client.post("/api/v1/assistant/chat", json={"message": "cheapest airline?", "origin": "DEL", "destination": "BOM"}).json()
     assert body["status_badge"] == "CHEAPEST_CARRIER_FOUND" and "IndiGo" in body["markdown_advice"]
+
+
+def test_chat_validates_iata_and_date():
+    assert client.post("/api/v1/assistant/chat", json={"message": "hi", "origin": "DELHI", "destination": "BOM"}).status_code == 422
+    assert client.post("/api/v1/assistant/chat", json={"message": "hi", "origin": "DEL", "destination": "DEL"}).status_code == 422
+    assert client.post("/api/v1/assistant/chat", json={"message": "hi", "origin": "DEL", "destination": "BOM", "date": "20-12-2026"}).status_code == 422
+
+
+def test_airports_endpoint_returns_iata():
+    res = client.get("/api/v1/airports", params={"q": "hyd"})
+    assert res.status_code == 200
+    assert any(item["iata"] == "HYD" for item in res.json()["results"])
+
+
+def test_predict_forwards_departure_date(monkeypatch):
+    async def fake(origin, destination, date=None):
+        return QUOTES, "2027-10-29"
+
+    monkeypatch.setattr("app.api.v1.predict.fetch_live_quotes", fake)
+    body = client.get("/api/v1/predict/DEL/BOM", params={"date": "2027-10-29"}).json()
+    assert "Diwali" in (body["festival_name"] or "")
+
+
+def test_index_trends_hides_raw_db_error(monkeypatch):
+    class BrokenTable:
+        def select(self, *args, **kwargs):
+            raise RuntimeError("secret-postgres-internal-host:5432")
+
+    class BrokenClient:
+        def table(self, name):
+            return BrokenTable()
+
+    monkeypatch.setattr("app.api.v1.routes.supabase_client", BrokenClient())
+    res = client.get("/api/v1/index-trends", params={"route": "DEL-BOM", "lead_time": 15})
+    assert res.status_code == 502
+    assert "secret-postgres-internal-host" not in res.json()["detail"]
+
+
+def test_cors_settings_rejects_wildcard_and_hardcoded():
+    from app.core.config import Settings
+
+    s = Settings(ALLOWED_ORIGINS="*, https://napier.example.com/")
+    assert s.origins == ["https://napier.example.com"]
+    assert "*" not in s.origins

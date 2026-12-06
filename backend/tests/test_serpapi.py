@@ -8,12 +8,15 @@ except ImportError:
     class DummyPytest:
         mark = DummyMark()
     pytest = DummyPytest()
+from datetime import datetime, timedelta, timezone
 import httpx
 from unittest.mock import AsyncMock, patch
 
 from app.core.config import settings
 from app.core.cache import fare_cache
 from app.scrapers.serpapi import fetch_live_quotes
+
+FUTURE_DATE = (datetime.now(timezone.utc).date() + timedelta(days=14)).isoformat()
 
 SAMPLE_SERPAPI_RESPONSE = {
     "best_flights": [
@@ -24,8 +27,8 @@ SAMPLE_SERPAPI_RESPONSE = {
                 {
                     "airline": "Air India",
                     "flight_number": "AI 805",
-                    "departure_airport": {"time": "2026-11-20 07:00"},
-                    "arrival_airport": {"time": "2026-11-20 09:10"},
+                    "departure_airport": {"time": f"{FUTURE_DATE} 07:00"},
+                    "arrival_airport": {"time": f"{FUTURE_DATE} 09:10"},
                 }
             ],
             "booking_token": "TEST_TOKEN_XYZ",
@@ -66,7 +69,7 @@ async def test_serpapi_sends_gl_parameter_and_caches_region(monkeypatch):
     monkeypatch.setattr(fare_cache, "get", fake_cache_get)
     monkeypatch.setattr(fare_cache, "set", fake_cache_set)
 
-    quotes, dep_date, fetched_at = await fetch_live_quotes("DEL", "BOM", "2026-11-20")
+    quotes, dep_date, fetched_at = await fetch_live_quotes("DEL", "BOM", FUTURE_DATE)
 
     # 1. Verify gl parameter is sent and matches config
     assert captured_params["gl"] == "in"
@@ -75,7 +78,7 @@ async def test_serpapi_sends_gl_parameter_and_caches_region(monkeypatch):
     assert captured_params["api_key"] == "test-key-123"
 
     # 2. Verify cache key includes region
-    expected_cache_key = "fares:in:DEL-BOM:2026-11-20"
+    expected_cache_key = f"fares:in:DEL-BOM:{FUTURE_DATE}"
     assert captured_cache_set.get("key") == expected_cache_key
 
     # 3. Verify fetched_at is present in response and cached payload
@@ -105,5 +108,5 @@ async def test_serpapi_configurable_gl(monkeypatch):
     monkeypatch.setattr(fare_cache, "get", AsyncMock(return_value=None))
     monkeypatch.setattr(fare_cache, "set", AsyncMock())
 
-    await fetch_live_quotes("DEL", "LHR", "2026-11-20")
+    await fetch_live_quotes("DEL", "LHR", FUTURE_DATE)
     assert captured_params["gl"] == "uk"
