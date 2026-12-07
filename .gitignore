@@ -68,3 +68,9 @@ frontend/.env.*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# ML local datasets (raw/processed CSVs stay untracked; DATA_SOURCES.md stays tracked)
+backend/data/raw/
+backend/data/*.csv
+backend/data/*.zip
+backend/data/*.parquet
