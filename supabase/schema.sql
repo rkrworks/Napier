@@ -1,8 +1,8 @@
 -- =============================================================================
 -- NAPIER v2.0 - Complete Idempotent Supabase Schema
 -- =============================================================================
--- Safe to run on a fresh Supabase project or re-run against an existing project.
--- Preserves all existing tables and rows intact.
+-- GENERATED FILE — DO NOT EDIT MANUALLY.
+-- Regenerate from supabase/migrations/*.sql via: node supabase/build-schema.mjs
 --
 -- RLS ACCESS MATRIX
 -- +-----------------------+------------------+------------------+------------------+------------------+
@@ -16,8 +16,12 @@
 -- +-----------------------+------------------+------------------+------------------+------------------+
 
 -- -----------------------------------------------------------------------------
--- 1. Existing Telemetry & Archive Tables
+-- Migration: 001_preserve_existing_tables.sql
 -- -----------------------------------------------------------------------------
+-- 001_preserve_existing_tables.sql
+-- Idempotent preservation of NAPIER's existing Supabase tables and RLS policies.
+-- Existing schema/rows are never dropped or modified destructively.
+
 CREATE TABLE IF NOT EXISTS public.fare_cache (
   cache_key  text PRIMARY KEY,
   payload    jsonb NOT NULL,
@@ -62,10 +66,12 @@ CREATE INDEX IF NOT EXISTS idx_airfare_index_metrics_lookup
 CREATE UNIQUE INDEX IF NOT EXISTS idx_airfare_index_metrics_unique_day_route_lead
   ON public.airfare_index_metrics (calculation_date, route_code, lead_time_days);
 
+-- Enable Row Level Security on all existing tables
 ALTER TABLE public.fare_cache ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.raw_flight_prices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.airfare_index_metrics ENABLE ROW LEVEL SECURITY;
 
+-- airfare_index_metrics: public SELECT only (service_role bypasses RLS for writes)
 DROP POLICY IF EXISTS "airfare_index_metrics_public_select" ON public.airfare_index_metrics;
 CREATE POLICY "airfare_index_metrics_public_select"
   ON public.airfare_index_metrics
@@ -73,14 +79,18 @@ CREATE POLICY "airfare_index_metrics_public_select"
   TO anon, authenticated
   USING (true);
 
+-- fare_cache & raw_flight_prices: no anon/authenticated policies -> service_role only
 REVOKE ALL ON public.fare_cache FROM anon, authenticated;
 REVOKE ALL ON public.raw_flight_prices FROM anon, authenticated;
 REVOKE INSERT, UPDATE, DELETE ON public.airfare_index_metrics FROM anon, authenticated;
 GRANT SELECT ON public.airfare_index_metrics TO anon, authenticated;
 
 -- -----------------------------------------------------------------------------
--- 2. Watched Routes (Owner-Only CRUD via Anonymous Auth auth.uid())
+-- Migration: 002_watched_routes.sql
 -- -----------------------------------------------------------------------------
+-- 002_watched_routes.sql
+-- User-owned watched flight corridors and target price alerts (supports Supabase anonymous auth).
+
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 CREATE TABLE IF NOT EXISTS public.watched_routes (
@@ -154,8 +164,11 @@ REVOKE ALL ON public.watched_routes FROM anon;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.watched_routes TO authenticated;
 
 -- -----------------------------------------------------------------------------
--- 3. Activity Logs (Trigger-Only Insert, Owner-Only Select)
+-- Migration: 003_activity_logs_and_trigger.sql
 -- -----------------------------------------------------------------------------
+-- 003_activity_logs_and_trigger.sql
+-- Immutable per-item activity history populated ONLY by database trigger reading auth.uid().
+
 CREATE TABLE IF NOT EXISTS public.activity_logs (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   item_id    uuid NOT NULL,
@@ -180,6 +193,7 @@ CREATE POLICY "activity_logs_owner_select"
   TO authenticated
   USING (auth.uid() = actor_id);
 
+-- Clients may ONLY read their own activity logs; writes/updates/deletes are forbidden.
 REVOKE ALL ON public.activity_logs FROM anon;
 REVOKE INSERT, UPDATE, DELETE ON public.activity_logs FROM authenticated;
 GRANT SELECT ON public.activity_logs TO authenticated;
@@ -194,6 +208,8 @@ DECLARE
   v_actor uuid;
   v_diff  jsonb := '{}'::jsonb;
 BEGIN
+  -- Always read actor from JWT auth.uid() when called from a client session.
+  -- Fallback is restricted to trusted server roles (postgres / service_role).
   v_actor := auth.uid();
   IF v_actor IS NULL AND current_user IN ('postgres', 'service_role') THEN
     v_actor := COALESCE(NEW.user_id, OLD.user_id);
@@ -264,8 +280,11 @@ CREATE TRIGGER trg_watched_routes_activity
   EXECUTE FUNCTION public.log_watched_route_activity();
 
 -- -----------------------------------------------------------------------------
--- 4. Supabase Realtime Publication
+-- Migration: 004_realtime_publication.sql
 -- -----------------------------------------------------------------------------
+-- 004_realtime_publication.sql
+-- Enable Supabase Realtime replication for watched_routes and activity_logs.
+
 ALTER TABLE public.watched_routes REPLICA IDENTITY FULL;
 ALTER TABLE public.activity_logs REPLICA IDENTITY FULL;
 
