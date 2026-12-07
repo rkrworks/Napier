@@ -38,13 +38,12 @@ jobs:
 
       - name: Build Static Export for GitHub Pages
         working-directory: frontend
-        run: npm run build:gh-pages
+        run: npm run build
         env:
-          GITHUB_PAGES: "true"
-          NEXT_PUBLIC_API_URL: "https://napier-backend.onrender.com"
-
-      - name: Ensure .nojekyll in Export Output
-        run: touch frontend/out/.nojekyll
+          NEXT_PUBLIC_BASE_PATH: "/${{ github.event.repository.name }}"
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

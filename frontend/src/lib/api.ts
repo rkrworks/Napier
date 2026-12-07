@@ -2,17 +2,16 @@
  * NAPIER v2.0 - Core API Client & Telemetry Data Contracts
  */
 
-export function getApiBaseUrl(): string {
-  if (process.env.NEXT_PUBLIC_API_URL && process.env.NEXT_PUBLIC_API_URL.trim() !== "") {
-    return process.env.NEXT_PUBLIC_API_URL.trim().replace(/\/+$/, "");
+export function getApiBaseUrl(): string | null {
+  const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (!configured) {
+    return null;
   }
-  if (typeof window !== "undefined") {
-    const host = window.location.hostname;
-    if (host.includes("vercel.app") || host.includes("github.io")) {
-      return "https://napier-backend.onrender.com";
-    }
-  }
-  return "http://localhost:8000";
+  return configured.replace(/\/+$/, "");
+}
+
+export function isApiConfigured(): boolean {
+  return getApiBaseUrl() !== null;
 }
 
 export class ApiError extends Error {
@@ -125,6 +124,13 @@ export interface ChatResponse {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const baseUrl = getApiBaseUrl();
+  if (!baseUrl) {
+    throw new ApiError(
+      "Live telemetry backend (NEXT_PUBLIC_API_URL) is not configured for this deployment.",
+      0,
+      "BACKEND_UNCONFIGURED"
+    );
+  }
   let res: Response;
   try {
     res = await fetch(`${baseUrl}${path}`, {
@@ -137,7 +143,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     });
   } catch {
     throw new ApiError(
-      "Cannot connect to NAPIER telemetry engine. Please ensure the backend server is running.",
+      "Cannot connect to NAPIER telemetry engine. Live data is unavailable (server offline or CORS blocked).",
       0,
       "NETWORK"
     );

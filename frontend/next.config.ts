@@ -1,17 +1,20 @@
 import type { NextConfig } from "next";
 
-const isGithubPages = process.env.GITHUB_PAGES === "true";
-const isStaticExport = isGithubPages || process.env.STATIC_EXPORT === "true";
+export function normalizeBasePath(raw?: string): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed || trimmed === "/") return "";
+  const withLeading = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  return withLeading.replace(/\/+$/, "");
+}
+
+const basePath = normalizeBasePath(process.env.NEXT_PUBLIC_BASE_PATH);
 
 const nextConfig: NextConfig = {
-  // Use static export for GitHub Pages or explicit static exports.
-  // When running on Vercel, Next.js builds native .next output with automatic static optimization.
-  output: isStaticExport ? "export" : undefined,
+  output: "export",
   images: {
     unoptimized: true,
   },
-  basePath: isGithubPages ? "/Napier" : "",
-  assetPrefix: isGithubPages ? "/Napier/" : undefined,
+  basePath: basePath || undefined,
   trailingSlash: true,
 };
 
