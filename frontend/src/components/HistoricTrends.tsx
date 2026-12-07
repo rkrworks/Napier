@@ -25,6 +25,7 @@ const LEAD_TIMES = [1, 7, 15, 30, 45];
 
 interface HistoricTrendsProps {
   route: string;
+  runtimeVersion?: number;
 }
 
 interface LeadCurvePoint {
@@ -68,7 +69,7 @@ async function loadLeadSeries(
   );
 }
 
-export default function HistoricTrends({ route }: HistoricTrendsProps) {
+export default function HistoricTrends({ route, runtimeVersion = 0 }: HistoricTrendsProps) {
   const isDark = useIsDark();
   const [lead, setLead] = useState(15);
   const [range, setRange] = useState<"30d" | "ALL">("ALL");
@@ -77,7 +78,7 @@ export default function HistoricTrends({ route }: HistoricTrendsProps) {
   const [state, setState] = useState<FetchState | null>(null);
 
   const leadSelectId = useId();
-  const queryKey = `${route}:${lead}:${retryCount}`;
+  const queryKey = `${route}:${lead}:${retryCount}:${runtimeVersion}`;
 
   useEffect(() => {
     let stale = false;

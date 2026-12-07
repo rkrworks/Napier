@@ -30,6 +30,7 @@ interface HeaderProps {
   onNavigate: (section: AppSection) => void;
   onOpenCommandPalette: () => void;
   onOpenAssistant: () => void;
+  onOpenSettings?: () => void;
   onCopyShareLink: () => Promise<boolean>;
 }
 
@@ -51,6 +52,7 @@ export default function Header({
   onNavigate,
   onOpenCommandPalette,
   onOpenAssistant,
+  onOpenSettings,
   onCopyShareLink,
 }: HeaderProps) {
   const isDark = useIsDark();
@@ -239,14 +241,34 @@ export default function Header({
       >
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-1.5 sm:px-6 lg:px-8 type-12">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: backendBadge.color }}>
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: backendBadge.color }}
-                aria-hidden="true"
-              />
-              {backendBadge.label}
-            </span>
+            {onOpenSettings ? (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                title="Configure backend and Supabase endpoints"
+                className="inline-flex items-center gap-1.5 font-medium underline decoration-dotted underline-offset-4 hover:opacity-80"
+                style={{ color: backendBadge.color }}
+              >
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: backendBadge.color }}
+                  aria-hidden="true"
+                />
+                <span>{backendBadge.label}</span>
+                {backendStatus === "unconfigured" || backendStatus === "unavailable" ? (
+                  <span style={{ color: "var(--accent)" }}>(Connect)</span>
+                ) : null}
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: backendBadge.color }}>
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: backendBadge.color }}
+                  aria-hidden="true"
+                />
+                {backendBadge.label}
+              </span>
+            )}
 
             <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: rtBadge.color }}>
               {realtimeStatus === "OFFLINE" ? (

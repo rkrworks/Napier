@@ -11,7 +11,9 @@ import ActivityPanel from "@/components/ActivityPanel";
 import CorridorCompare from "@/components/CorridorCompare";
 import CommandPalette from "@/components/CommandPalette";
 import ImportExportModal from "@/components/ImportExportModal";
+import ConnectionSettingsModal from "@/components/ConnectionSettingsModal";
 import { subscribeToUserTelemetry } from "@/lib/supabase/realtime";
+import { clearRuntimeConfig, getRuntimeApiUrl } from "@/lib/runtimeConfig";
 import type { MLPrediction } from "@/lib/api";
 import type { ActivityLogRow, WatchedRouteRow } from "@/lib/supabase/database.types";
 
@@ -310,5 +312,23 @@ describe("10 Features Component & Integration Coverage", () => {
     expect(await screen.findByText("Archive query failed")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /lead-time curve/i }));
     expect(screen.getByRole("button", { name: /lead-time curve/i })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("ConnectionSettingsModal saves runtime backend override cleanly", () => {
+    clearRuntimeConfig();
+    const onApplied = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <ConnectionSettingsModal open={true} onClose={onClose} onApplied={onApplied} />
+    );
+
+    const apiInput = screen.getByLabelText(/fastapi backend url/i);
+    fireEvent.change(apiInput, { target: { value: "https://custom-api.example.com/" } });
+    fireEvent.click(screen.getByRole("button", { name: /save & reconnect/i }));
+
+    expect(getRuntimeApiUrl()).toBe("https://custom-api.example.com");
+    expect(onApplied).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    clearRuntimeConfig();
   });
 });

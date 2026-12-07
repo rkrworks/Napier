@@ -25,6 +25,7 @@ interface CommandPaletteProps {
   onToggleTheme: () => void;
   onOpenAssistant: () => void;
   onOpenImportExport: () => void;
+  onOpenSettings?: () => void;
 }
 
 function fuzzyMatch(query: string, text: string): boolean {
@@ -52,6 +53,7 @@ function CommandPaletteDialog({
   onToggleTheme,
   onOpenAssistant,
   onOpenImportExport,
+  onOpenSettings,
 }: CommandPaletteProps) {
   const isDark = useIsDark();
   const [query, setQuery] = useState("");
@@ -175,10 +177,22 @@ function CommandPaletteDialog({
         keywords: "import export csv json backup",
         onSelect: onOpenImportExport,
       },
+      ...(onOpenSettings
+        ? [
+            {
+              id: "act-settings",
+              category: "Action" as const,
+              title: "Configure Backend & Supabase Endpoints",
+              subtitle: "Connect Render FastAPI backend or Supabase overrides",
+              keywords: "api backend supabase url settings connect",
+              onSelect: onOpenSettings,
+            },
+          ]
+        : []),
     ];
 
     return [...watchItems, ...navItems, ...corridors, ...actions, ...airportItems];
-  }, [watchedRoutes, isDark, onNavigate, onSelectRoute, onToggleTheme, onOpenAssistant, onOpenImportExport]);
+  }, [watchedRoutes, isDark, onNavigate, onSelectRoute, onToggleTheme, onOpenAssistant, onOpenImportExport, onOpenSettings]);
 
   const filtered = useMemo(
     () => items.filter((item) => fuzzyMatch(query, `${item.title} ${item.subtitle} ${item.keywords}`)).slice(0, 14),

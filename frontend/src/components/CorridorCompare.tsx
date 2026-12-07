@@ -11,6 +11,8 @@ import { EmptyState, ErrorState, SkeletonView } from "./ViewState";
 interface CorridorCompareProps {
   corridors: CorridorSpec[];
   onChangeCorridors: (next: CorridorSpec[]) => void;
+  runtimeVersion?: number;
+  onConfigureBackend?: () => void;
 }
 
 interface SlotResult {
@@ -24,7 +26,12 @@ const DEFAULT_FALLBACK_CORRIDORS: CorridorSpec[] = [
   { origin: "BLR", destination: "DEL", date: isoDate(14) },
 ];
 
-export default function CorridorCompare({ corridors, onChangeCorridors }: CorridorCompareProps) {
+export default function CorridorCompare({
+  corridors,
+  onChangeCorridors,
+  runtimeVersion = 0,
+  onConfigureBackend,
+}: CorridorCompareProps) {
   const activeCorridors = corridors.length >= 2 ? corridors : DEFAULT_FALLBACK_CORRIDORS;
   const [results, setResults] = useState<Record<number, SlotResult>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -85,7 +92,7 @@ export default function CorridorCompare({ corridors, onChangeCorridors }: Corrid
 
   useEffect(() => {
     void runCompare(activeCorridors);
-  }, [activeCorridors, runCompare]);
+  }, [activeCorridors, runCompare, runtimeVersion]);
 
   const updateSlot = (idx: number, patch: Partial<CorridorSpec>) => {
     const next = activeCorridors.map((c, i) => (i === idx ? { ...c, ...patch } : c));
@@ -241,6 +248,17 @@ export default function CorridorCompare({ corridors, onChangeCorridors }: Corrid
                   title={`${routeLabel} unavailable`}
                   message={res.error}
                   onRetry={() => void runCompare(activeCorridors)}
+                  secondaryAction={
+                    !isApiConfigured() && onConfigureBackend ? (
+                      <button
+                        type="button"
+                        onClick={onConfigureBackend}
+                        className="primary-action-btn"
+                      >
+                        Connect Backend
+                      </button>
+                    ) : undefined
+                  }
                 />
               </div>
             );

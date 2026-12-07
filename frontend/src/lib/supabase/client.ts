@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./database.types";
+import { getRuntimeSupabaseConfig } from "../runtimeConfig";
 
 export class SupabaseConfigError extends Error {
   constructor(message: string) {
@@ -20,14 +21,20 @@ export class SupabaseQueryError extends Error {
 }
 
 let cachedClient: SupabaseClient<Database> | null = null;
+let cachedSignature = "";
+
+export function resetSupabaseClient(): void {
+  cachedClient = null;
+  cachedSignature = "";
+}
 
 export function getSupabaseConfig(): { url: string; anonKey: string } | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
-  if (!url || !anonKey) {
-    return null;
+  if (url && anonKey) {
+    return { url, anonKey };
   }
-  return { url, anonKey };
+  return getRuntimeSupabaseConfig();
 }
 
 export function isSupabaseConfigured(): boolean {
@@ -35,8 +42,6 @@ export function isSupabaseConfigured(): boolean {
 }
 
 export function getSupabaseClient(): SupabaseClient<Database> {
-  if (cachedClient) return cachedClient;
-
   const config = getSupabaseConfig();
   if (!config) {
     throw new SupabaseConfigError(
@@ -44,6 +49,10 @@ export function getSupabaseClient(): SupabaseClient<Database> {
     );
   }
 
+  const signature = `${config.url}::${config.anonKey}`;
+  if (cachedClient && cachedSignature === signature) return cachedClient;
+
+  cachedSignature = signature;
   cachedClient = createClient<Database>(config.url, config.anonKey, {
     auth: {
       persistSession: true,

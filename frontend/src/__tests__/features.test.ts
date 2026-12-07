@@ -15,7 +15,13 @@ import {
 } from "@/lib/exportImport";
 import { buildShareableUrl, parseShareableUrl } from "@/lib/shareUrl";
 import { getBasePath, withBasePath } from "@/lib/basePath";
-import type { CarrierQuote } from "@/lib/api";
+import {
+  clearRuntimeConfig,
+  getRuntimeApiUrl,
+  normalizeHttpUrl,
+  saveRuntimeConfig,
+} from "@/lib/runtimeConfig";
+import { getApiBaseUrl, type CarrierQuote } from "@/lib/api";
 import type { WatchedRouteRow } from "@/lib/supabase/database.types";
 
 const SAMPLE_QUOTES: CarrierQuote[] = [
@@ -205,5 +211,21 @@ describe("Feature 10: Shareable URLs & Base Path", () => {
     expect(decoded.view).toBe("compare");
     expect(decoded.compare).toHaveLength(2);
     vi.unstubAllEnvs();
+  });
+});
+
+describe("Runtime Endpoint Override", () => {
+  it("validates http/https URLs and stores runtime overrides cleanly", () => {
+    clearRuntimeConfig();
+    expect(getApiBaseUrl()).toBeNull();
+    expect(normalizeHttpUrl("javascript:alert(1)")).toBeNull();
+    expect(normalizeHttpUrl("https://api.example.com/")).toBe("https://api.example.com");
+
+    saveRuntimeConfig({ apiUrl: "https://api.example.com/" });
+    expect(getRuntimeApiUrl()).toBe("https://api.example.com");
+    expect(getApiBaseUrl()).toBe("https://api.example.com");
+
+    clearRuntimeConfig();
+    expect(getApiBaseUrl()).toBeNull();
   });
 });

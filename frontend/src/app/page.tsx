@@ -15,6 +15,7 @@ import AssistantDrawer from "@/components/AssistantDrawer";
 import CommandPalette from "@/components/CommandPalette";
 import ImportExportModal from "@/components/ImportExportModal";
 import ConflictResolverModal from "@/components/ConflictResolverModal";
+import ConnectionSettingsModal from "@/components/ConnectionSettingsModal";
 import PwaManager from "@/components/PwaManager";
 import {
   ApiError,
@@ -40,6 +41,7 @@ import {
   updateWatchedRoute,
 } from "@/lib/supabase/queries";
 import { subscribeToUserTelemetry, type RealtimeStatus } from "@/lib/supabase/realtime";
+import { getRuntimeConfigVersion, subscribeRuntimeConfig } from "@/lib/runtimeConfig";
 import {
   enqueuePendingOperation,
   loadPendingOperations,
@@ -102,6 +104,11 @@ export default function Home() {
   );
 
   const isOnline = useOnlineStatus();
+  const runtimeVersion = useSyncExternalStore(
+    subscribeRuntimeConfig,
+    getRuntimeConfigVersion,
+    () => 0
+  );
   const [pendingOps, setPendingOps] = useState<PendingOperation[]>([]);
   const [syncingDrafts, setSyncingDrafts] = useState(false);
   const [activeConflict, setActiveConflict] = useState<SyncConflict | null>(null);
@@ -117,8 +124,9 @@ export default function Home() {
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [importExportOpen, setImportExportOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const liveKey = `${origin}:${destination}:${departureDate}:${liveRetryTick}`;
+  const liveKey = `${origin}:${destination}:${departureDate}:${liveRetryTick}:${runtimeVersion}`;
   const loadingLive = isApiConfigured() && liveState?.key !== liveKey;
   const prediction =
     liveState?.key === liveKey ? liveState.prediction : null;
@@ -489,6 +497,7 @@ export default function Home() {
         onNavigate={handleNavigate}
         onOpenCommandPalette={() => setPaletteOpen(true)}
         onOpenAssistant={() => setAssistantOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
         onCopyShareLink={handleCopyShareLink}
       />
 
@@ -528,6 +537,7 @@ export default function Home() {
           loading={loadingLive}
           error={liveError}
           onRetry={() => setLiveRetryTick((t) => t + 1)}
+          onConfigureBackend={() => setSettingsOpen(true)}
         />
 
         {/* Carrier Quotes + Spread + Forecast */}
@@ -557,12 +567,14 @@ export default function Home() {
         </div>
 
         {/* Historic Jevons Index & Lead-Time Curve */}
-        <HistoricTrends route={routeCode} />
+        <HistoricTrends route={routeCode} runtimeVersion={runtimeVersion} />
 
         {/* Side-by-Side Corridor Comparison */}
         <CorridorCompare
           corridors={compareCorridors}
           onChangeCorridors={setCompareCorridors}
+          runtimeVersion={runtimeVersion}
+          onConfigureBackend={() => setSettingsOpen(true)}
         />
 
         {/* Watchlist + Per-Route Activity Timeline */}
@@ -655,6 +667,16 @@ export default function Home() {
         onToggleTheme={toggleTheme}
         onOpenAssistant={() => setAssistantOpen(true)}
         onOpenImportExport={() => setImportExportOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+
+      <ConnectionSettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onApplied={() => {
+          setLiveRetryTick((t) => t + 1);
+          void reloadWatchlist();
+        }}
       />
 
       <ImportExportModal

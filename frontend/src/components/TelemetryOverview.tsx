@@ -13,6 +13,7 @@ interface TelemetryOverviewProps {
   loading: boolean;
   error: string | null;
   onRetry: () => void;
+  onConfigureBackend?: () => void;
 }
 
 export default function TelemetryOverview({
@@ -22,6 +23,7 @@ export default function TelemetryOverview({
   loading,
   error,
   onRetry,
+  onConfigureBackend,
 }: TelemetryOverviewProps) {
   const quotes = prediction?.live_carrier_quotes ?? [];
   const cheapest = computeCheapestQuote(quotes);
@@ -57,6 +59,17 @@ export default function TelemetryOverview({
           message={error}
           onRetry={onRetry}
           retryLabel="Retry Telemetry Fetch"
+          secondaryAction={
+            onConfigureBackend ? (
+              <button
+                type="button"
+                onClick={onConfigureBackend}
+                className="primary-action-btn"
+              >
+                Configure Backend URL
+              </button>
+            ) : undefined
+          }
         />
       ) : !prediction || quotes.length === 0 ? (
         <EmptyState

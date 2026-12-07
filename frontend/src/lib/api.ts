@@ -2,12 +2,14 @@
  * NAPIER v2.0 - Core API Client & Telemetry Data Contracts
  */
 
+import { getRuntimeApiUrl } from "./runtimeConfig";
+
 export function getApiBaseUrl(): string | null {
   const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
-  if (!configured) {
-    return null;
+  if (configured) {
+    return configured.replace(/\/+$/, "");
   }
-  return configured.replace(/\/+$/, "");
+  return getRuntimeApiUrl();
 }
 
 export function isApiConfigured(): boolean {
