@@ -117,8 +117,9 @@ node supabase/build-schema.mjs
 - Include both your Vercel URL and GitHub Pages origin (e.g. `https://<user>.github.io`) in `ALLOWED_ORIGINS`.
 
 ### 2. Frontend on Vercel (Root Path `/`)
-- Root `vercel.json` builds `frontend/` into `frontend/out`.
-- In Vercel Project Settings -> Environment Variables:
+- Root `vercel.json` sets `"framework": null`, installs and builds `frontend/`, and serves the static export from `frontend/out`.
+- In Vercel Project Settings -> **General**, keep **Root Directory** blank (repository root `.`) so Vercel picks up root `vercel.json` and avoids root `package.json` Next.js detection errors.
+- In Vercel Project Settings -> **Environment Variables**:
   - `NEXT_PUBLIC_BASE_PATH` = `""` (empty string)
   - `NEXT_PUBLIC_API_URL` = your Render backend URL (`https://...onrender.com`)
   - `NEXT_PUBLIC_SUPABASE_URL` = your Supabase project URL
