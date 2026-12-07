@@ -91,9 +91,12 @@ async def fetch_live_quotes(
         "gl": gl,
         "api_key": settings.SERPAPI_KEY,
     }
+    timeout = httpx.Timeout(settings.SERPAPI_TIMEOUT_SECONDS, connect=min(5.0, settings.SERPAPI_TIMEOUT_SECONDS))
     try:
-        async with httpx.AsyncClient(timeout=20.0) as client:
+        async with httpx.AsyncClient(timeout=timeout) as client:
             resp = await client.get(SERPAPI_URL, params=params)
+    except httpx.TimeoutException as exc:
+        raise LiveDataUnavailable("SerpApi request timed out.") from exc
     except httpx.HTTPError as exc:
         raise LiveDataUnavailable(f"SerpApi request failed: {exc.__class__.__name__}") from exc
 

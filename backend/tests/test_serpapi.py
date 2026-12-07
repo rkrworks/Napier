@@ -110,3 +110,20 @@ async def test_serpapi_configurable_gl(monkeypatch):
 
     await fetch_live_quotes("DEL", "LHR", FUTURE_DATE)
     assert captured_params["gl"] == "uk"
+
+
+@pytest.mark.anyio
+async def test_serpapi_timeout_raises_live_data_unavailable(monkeypatch):
+    import pytest as _pytest
+    from app.scrapers.serpapi import LiveDataUnavailable
+
+    monkeypatch.setattr(settings, "SERPAPI_KEY", "test-key-123")
+    monkeypatch.setattr(fare_cache, "get", AsyncMock(return_value=None))
+
+    async def fake_timeout(self, url, *args, **kwargs):
+        raise httpx.ReadTimeout("timed out")
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_timeout)
+
+    with _pytest.raises(LiveDataUnavailable, match="timed out"):
+        await fetch_live_quotes("DEL", "BOM", FUTURE_DATE)

@@ -5,12 +5,21 @@ services:
     rootDir: backend
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
     autoDeploy: true
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
+      - key: LOG_LEVEL
+        value: INFO
       - key: SERPAPI_GL
         value: in
+      - key: SERPAPI_TIMEOUT_SECONDS
+        value: "15"
+      - key: RATE_LIMIT_REQUESTS
+        value: "30"
+      - key: RATE_LIMIT_WINDOW_SECONDS
+        value: "60"
       - key: ALLOWED_ORIGINS
         value: "http://localhost:3000,http://127.0.0.1:3000,https://napier-frontend-phi.vercel.app,https://rkrworks.github.io"
       - key: SERPAPI_KEY

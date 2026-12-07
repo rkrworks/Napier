@@ -1,7 +1,8 @@
 import re
 
-from fastapi import APIRouter, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
+from app.core.rate_limit import enforce_rate_limit
 from app.ml.forecaster import forecaster
 from app.scrapers.parse import build_google_flights_url
 from app.scrapers.serpapi import fetch_live_quotes
@@ -16,7 +17,7 @@ def _check_date(value: str | None) -> str | None:
     return value
 
 
-@router.get("/predict/{origin}/{destination}")
+@router.get("/predict/{origin}/{destination}", dependencies=[Depends(enforce_rate_limit)])
 async def get_price_prediction(
     origin: str = Path(pattern=IATA),
     destination: str = Path(pattern=IATA),

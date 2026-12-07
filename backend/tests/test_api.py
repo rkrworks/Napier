@@ -103,3 +103,59 @@ def test_cors_settings_rejects_wildcard_and_hardcoded():
     s = Settings(ALLOWED_ORIGINS="*, https://napier.example.com/")
     assert s.origins == ["https://napier.example.com"]
     assert "*" not in s.origins
+
+
+def test_health_endpoint():
+    res = client.get("/health")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "ok"
+    assert body["engine"] == "NAPIER v2.0"
+    assert body["cache_backend"] in {"memory", "redis", "supabase"}
+
+
+def test_rate_limit_on_predict_and_assistant(monkeypatch):
+    from app.core.rate_limit import rate_limiter
+
+    _patch(monkeypatch, QUOTES)
+    rate_limiter.reset()
+    monkeypatch.setattr(rate_limiter, "max_requests", 2)
+
+    try:
+        headers = {"x-forwarded-for": "203.0.113.10"}
+        assert client.get("/api/v1/predict/DEL/BOM", headers=headers).status_code == 200
+        assert client.get("/api/v1/predict/DEL/BOM", headers=headers).status_code == 200
+        blocked = client.get("/api/v1/predict/DEL/BOM", headers=headers)
+        assert blocked.status_code == 429
+        assert blocked.json()["detail"]["code"] == "RATE_LIMITED"
+        assert "Retry-After" in blocked.headers
+
+        # Different client IP still allowed
+        other = client.get("/api/v1/predict/DEL/BOM", headers={"x-forwarded-for": "203.0.113.11"})
+        assert other.status_code == 200
+    finally:
+        rate_limiter.reset()
+
+
+def test_json_formatter_outputs_valid_json():
+    import json
+    import logging
+    from app.core.logging import JsonFormatter
+
+    formatter = JsonFormatter()
+    record = logging.LogRecord(
+        name="napier.test",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg="request_ok",
+        args=(),
+        exc_info=None,
+    )
+    record.method = "GET"
+    record.status_code = 200
+    parsed = json.loads(formatter.format(record))
+    assert parsed["level"] == "INFO"
+    assert parsed["message"] == "request_ok"
+    assert parsed["method"] == "GET"
+    assert parsed["status_code"] == 200

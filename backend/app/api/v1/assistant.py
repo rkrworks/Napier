@@ -1,5 +1,6 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
+from app.core.rate_limit import enforce_rate_limit
 from app.ml.forecaster import forecaster
 from app.schemas import CarrierQuote, ChatRequest, ChatResponse
 from app.scrapers.serpapi import fetch_live_quotes
@@ -11,7 +12,7 @@ def _inr(n: float) -> str:
     return f"₹{round(n):,}"
 
 
-@router.post("/chat", response_model=ChatResponse)
+@router.post("/chat", response_model=ChatResponse, dependencies=[Depends(enforce_rate_limit)])
 async def assistant_chat(req: ChatRequest):
     msg = req.message.lower().strip()
     origin, destination = req.origin.upper(), req.destination.upper()
