@@ -2,36 +2,48 @@
 
 import { useMemo } from "react";
 import {
-  BarChart,
   Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Cell,
 } from "recharts";
+import { BarChart3 } from "lucide-react";
 import type { CarrierQuote } from "@/lib/api";
 import { inr } from "@/lib/format";
 import { useIsDark } from "@/lib/theme";
-import { BarChart3 } from "lucide-react";
+import { EmptyState, ErrorState, SkeletonView } from "./ViewState";
 
 interface FareChartProps {
   quotes: CarrierQuote[];
-  routeCode?: string;
+  routeCode: string;
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
 }
 
-export default function FareChart({ quotes, routeCode }: FareChartProps) {
+export default function FareChart({
+  quotes,
+  routeCode,
+  loading,
+  error,
+  onRetry,
+}: FareChartProps) {
   const isDark = useIsDark();
 
-  const data = useMemo(() => {
-    return quotes.map((q) => ({
-      name: q.name,
-      code: q.code,
-      price: q.price,
-      stops: q.stops,
-    }));
-  }, [quotes]);
+  const data = useMemo(
+    () =>
+      quotes.map((q) => ({
+        name: q.name,
+        code: q.code,
+        price: q.price,
+        stops: q.stops,
+      })),
+    [quotes]
+  );
 
   const { cheapest, priciest } = useMemo(() => {
     if (quotes.length === 0) return { cheapest: null, priciest: null };
@@ -39,116 +51,104 @@ export default function FareChart({ quotes, routeCode }: FareChartProps) {
     return { cheapest: sorted[0], priciest: sorted[sorted.length - 1] };
   }, [quotes]);
 
-  const axisColor = isDark ? "#94a3b8" : "#64748b";
-  const gridColor = isDark ? "rgba(255, 255, 255, 0.07)" : "rgba(15, 23, 42, 0.08)";
-
-  if (quotes.length === 0) {
-    return (
-      <section className="glass p-5 sm:p-6 shadow-xl">
-        <h3 className="text-lg font-bold font-mono text-slate-900 dark:text-slate-100 mb-2">
-          Carrier Fare Comparison
-        </h3>
-        <div className="flex h-80 min-h-[320px] flex-col items-center justify-center text-center">
-          <BarChart3 className="h-10 w-10 text-slate-400 dark:text-slate-600 mb-2" />
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Fare comparison chart will display here once live carrier quotes are loaded.
-          </p>
-        </div>
-      </section>
-    );
-  }
+  const axisColor = isDark ? "#94a3b8" : "#475569";
+  const gridColor = isDark ? "#263241" : "#d0d7de";
+  const accentFill = isDark ? "#38bdf8" : "#0369a1";
+  const secondaryFill = isDark ? "#475569" : "#94a3b8";
 
   return (
-    <section className="glass p-5 sm:p-6 shadow-xl space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-200/60 dark:border-slate-800/60 pb-3">
+    <section aria-labelledby="fare-chart-heading" className="surface-card p-5 sm:p-6 space-y-4">
+      <div
+        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3"
+        style={{ borderBottom: "1px solid var(--border)" }}
+      >
         <div>
-          <h3 className="text-lg font-bold font-mono text-slate-900 dark:text-slate-100">
-            Carrier Fare Spread Comparison
+          <h3 id="fare-chart-heading" className="type-20 font-bold" style={{ color: "var(--text-primary)" }}>
+            Carrier Fare Spread
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Direct price variance across airlines for {routeCode || "selected route"}
+          <p className="type-14" style={{ color: "var(--text-muted)" }}>
+            Price comparison across airlines for {routeCode}
           </p>
         </div>
 
-        {cheapest && priciest && cheapest.price !== priciest.price && (
-          <div className="text-xs font-mono font-medium text-slate-600 dark:text-slate-300">
-            Spread:{" "}
-            <span className="font-bold text-cyan-600 dark:text-cyan-400">
-              {inr(priciest.price - cheapest.price)}
-            </span>
-          </div>
-        )}
+        {cheapest && priciest && cheapest.price !== priciest.price ? (
+          <span className="font-mono-data type-14 font-semibold" style={{ color: "var(--accent)" }}>
+            Spread {inr(priciest.price - cheapest.price)}
+          </span>
+        ) : null}
       </div>
 
-      {/* Screen Reader Accessible Summary */}
-      {cheapest && priciest && (
-        <p className="sr-only">
-          Airfare comparison for {routeCode || "this route"}. The cheapest airline is{" "}
-          {cheapest.name} at {inr(cheapest.price)}. The most expensive airline is{" "}
-          {priciest.name} at {inr(priciest.price)}. Total carriers compared: {quotes.length}.
-        </p>
-      )}
+      {loading ? (
+        <SkeletonView rows={4} />
+      ) : error ? (
+        <ErrorState title="Chart data unavailable" message={error} onRetry={onRetry} />
+      ) : data.length === 0 ? (
+        <EmptyState
+          icon={<BarChart3 className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}
+          title="No carrier dispersion data"
+          description="Carrier fare comparison renders once live quotes are loaded."
+        />
+      ) : (
+        <>
+          {cheapest && priciest ? (
+            <p className="sr-only">
+              Airfare comparison for {routeCode}. Cheapest airline: {cheapest.name} at {inr(cheapest.price)}.
+              Highest airline: {priciest.name} at {inr(priciest.price)}.
+            </p>
+          ) : null}
 
-      {/* Recharts Chart with Explicit Height */}
-      <div className="h-80 min-h-[320px] w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            data={data}
-            margin={{ top: 15, right: 15, left: 10, bottom: 25 }}
-          >
-            <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-            <XAxis
-              dataKey="name"
-              stroke={axisColor}
-              tick={{ fill: axisColor, fontSize: 11, fontWeight: 500 }}
-              interval={0}
-              angle={-20}
-              textAnchor="end"
-            />
-            <YAxis
-              stroke={axisColor}
-              tick={{ fill: axisColor, fontSize: 11, fontWeight: 600 }}
-              tickFormatter={(v: number) => inr(v)}
-              domain={["auto", "auto"]}
-              width={75}
-            />
-            <Tooltip
-              cursor={{ fill: isDark ? "rgba(255, 255, 255, 0.04)" : "rgba(0, 0, 0, 0.03)" }}
-              content={({ active, payload }) => {
-                if (!active || !payload || !payload.length) return null;
-                const p = payload[0].payload;
-                return (
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 p-3 shadow-2xl backdrop-blur-md">
-                    <p className="text-xs font-bold text-slate-900 dark:text-white">
-                      {p.name} ({p.code})
-                    </p>
-                    <p className="text-base font-extrabold text-cyan-500 font-mono mt-1">
-                      {inr(p.price)}
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      {p.stops === 0 ? "Non-stop flight" : `${p.stops} connecting stop(s)`}
-                    </p>
-                  </div>
-                );
-              }}
-            />
-            <Bar dataKey="price" radius={[8, 8, 0, 0]} maxBarSize={55}>
-              {data.map((entry) => (
-                <Cell
-                  key={`cell-${entry.code}`}
-                  fill={
-                    cheapest && entry.price === cheapest.price
-                      ? "#06b6d4"
-                      : isDark
-                      ? "#6366f1"
-                      : "#4f46e5"
-                  }
+          <div className="h-72 min-h-[280px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={data} margin={{ top: 12, right: 12, left: 8, bottom: 24 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                <XAxis
+                  dataKey="name"
+                  stroke={axisColor}
+                  tick={{ fill: axisColor, fontSize: 12 }}
+                  interval={0}
+                  angle={-18}
+                  textAnchor="end"
                 />
-              ))}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
+                <YAxis
+                  stroke={axisColor}
+                  tick={{ fill: axisColor, fontSize: 12 }}
+                  tickFormatter={(v: number) => inr(v)}
+                  domain={["auto", "auto"]}
+                  width={76}
+                />
+                <Tooltip
+                  cursor={{ fill: isDark ? "rgba(56, 189, 248, 0.08)" : "rgba(3, 105, 161, 0.06)" }}
+                  content={({ active, payload }) => {
+                    if (!active || !payload || !payload.length) return null;
+                    const p = payload[0].payload as { name: string; code: string; price: number; stops: number };
+                    return (
+                      <div className="surface-card p-3 space-y-1">
+                        <p className="type-14 font-semibold" style={{ color: "var(--text-primary)" }}>
+                          {p.name} ({p.code})
+                        </p>
+                        <p className="font-mono-data type-16 font-bold" style={{ color: "var(--accent)" }}>
+                          {inr(p.price)}
+                        </p>
+                        <p className="type-12" style={{ color: "var(--text-muted)" }}>
+                          {p.stops === 0 ? "Non-stop" : `${p.stops} stop(s)`}
+                        </p>
+                      </div>
+                    );
+                  }}
+                />
+                <Bar dataKey="price" radius={[6, 6, 0, 0]} maxBarSize={52}>
+                  {data.map((entry) => (
+                    <Cell
+                      key={`${entry.code}-${entry.name}`}
+                      fill={cheapest && entry.price === cheapest.price ? accentFill : secondaryFill}
+                    />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </>
+      )}
     </section>
   );
 }

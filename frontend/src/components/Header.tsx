@@ -1,166 +1,322 @@
 "use client";
 
 import { useState } from "react";
+import {
+  Command,
+  ExternalLink,
+  Menu,
+  Moon,
+  Plane,
+  Share2,
+  Sparkles,
+  Sun,
+  X,
+  Check,
+  Wifi,
+  WifiOff,
+} from "lucide-react";
 import { useIsDark, toggleTheme } from "@/lib/theme";
-import { Plane, Sparkles, ExternalLink, Sun, Moon, Menu, X } from "lucide-react";
+import type { RealtimeStatus } from "@/lib/supabase/realtime";
+import type { AppSection } from "@/lib/shareUrl";
+
+export type BackendStatus = "checking" | "live" | "unavailable" | "unconfigured";
 
 interface HeaderProps {
-  googleFlightsUrl?: string | null;
+  googleFlightsUrl: string | null;
+  backendStatus: BackendStatus;
+  realtimeStatus: RealtimeStatus;
+  activeSection: AppSection;
+  pendingDraftCount: number;
+  onNavigate: (section: AppSection) => void;
+  onOpenCommandPalette: () => void;
   onOpenAssistant: () => void;
-  isBackendHealthy?: boolean;
+  onCopyShareLink: () => Promise<boolean>;
 }
+
+const NAV_ITEMS: { id: AppSection; label: string }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "carriers", label: "Live Fares" },
+  { id: "forecast", label: "Forecast" },
+  { id: "trends", label: "Index & Lead Time" },
+  { id: "compare", label: "Compare" },
+  { id: "watchlist", label: "Watchlist" },
+];
 
 export default function Header({
   googleFlightsUrl,
+  backendStatus,
+  realtimeStatus,
+  activeSection,
+  pendingDraftCount,
+  onNavigate,
+  onOpenCommandPalette,
   onOpenAssistant,
-  isBackendHealthy = true,
+  onCopyShareLink,
 }: HeaderProps) {
   const isDark = useIsDark();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
 
-  const fallbackGfUrl = "https://www.google.com/travel/flights?q=flights+from+DEL+to+BOM&curr=INR&gl=in&hl=en";
-  const flightsTargetUrl = googleFlightsUrl || fallbackGfUrl;
+  const handleCopy = async () => {
+    const ok = await onCopyShareLink();
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    }
+  };
 
-  const navLinks = [
-    { href: "#search", label: "Route Query" },
-    { href: "#carriers", label: "Live Fares" },
-    { href: "#analytics", label: "Index & Forecast" },
-    { href: "#trends", label: "Historical Trends" },
-    { href: "#about", label: "Methodology" },
-  ];
+  const backendBadge = {
+    live: { label: "API Live", color: "var(--success)", bg: "var(--success-soft)" },
+    checking: { label: "Checking API", color: "var(--text-muted)", bg: "var(--surface-raised)" },
+    unavailable: { label: "API Offline", color: "var(--warning)", bg: "var(--warning-soft)" },
+    unconfigured: { label: "API Unset", color: "var(--warning)", bg: "var(--warning-soft)" },
+  }[backendStatus];
+
+  const rtBadge = {
+    LIVE: { label: "Realtime", color: "var(--success)" },
+    CONNECTING: { label: "Syncing", color: "var(--warning)" },
+    OFFLINE: { label: "Offline", color: "var(--danger)" },
+    UNCONFIGURED: { label: "Local Only", color: "var(--text-muted)" },
+  }[realtimeStatus];
 
   return (
-    <header className="sticky top-0 z-50 w-full transition-colors duration-200">
-      <div className="glass px-4 py-3 sm:px-6 sm:py-3.5 shadow-lg mx-auto border-b border-slate-200/50 dark:border-slate-800/50">
-        <div className="flex items-center justify-between gap-4">
-          {/* Brand & Wordmark */}
-          <div className="flex items-center gap-3">
-            <a
-              href="#top"
-              className="flex items-center gap-3 group focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded-xl"
-              aria-label="NAPIER v2.0 - Return to top"
+    <header
+      className="sticky top-0 z-40 w-full"
+      style={{
+        backgroundColor: "var(--surface)",
+        borderBottom: "1px solid var(--border)",
+      }}
+    >
+      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+        {/* Brand */}
+        <div className="flex items-center gap-3 min-w-0">
+          <a
+            href="#overview"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate("overview");
+            }}
+            className="flex items-center gap-3 rounded-lg focus-visible:outline-none"
+          >
+            <div
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
+              style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
             >
-              <div className="relative flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-gradient-to-br from-cyan-500 via-indigo-600 to-purple-600 shadow-md shadow-purple-500/20 group-hover:scale-105 transition-transform">
-                <Plane className="h-5 w-5 text-white transform -rotate-45" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-xl sm:text-2xl font-black tracking-wider bg-gradient-to-r from-cyan-400 via-indigo-400 to-purple-400 bg-clip-text text-transparent">
-                    NAPIER
-                  </span>
-                  <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-600 dark:text-cyan-400 font-mono">
-                    v2.0
-                  </span>
-                </div>
-                <p className="hidden sm:block text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                  National Airfare Price Index · Real-Time Telemetry
-                </p>
-              </div>
-            </a>
-
-            {/* Telemetry Status Badge */}
-            <div className="hidden xl:flex items-center gap-2 rounded-full border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900/80 px-3 py-1 ml-2">
-              <span className="relative flex h-2 w-2">
-                <span
-                  className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${
-                    isBackendHealthy ? "bg-emerald-400" : "bg-amber-400"
-                  }`}
-                />
-                <span
-                  className={`relative inline-flex h-2 w-2 rounded-full ${
-                    isBackendHealthy ? "bg-emerald-500" : "bg-amber-500"
-                  }`}
-                />
-              </span>
-              <span className="text-[11px] font-mono font-medium text-slate-600 dark:text-slate-300">
-                {isBackendHealthy ? "LIVE GOOGLE FLIGHTS TELEMETRY" : "CONNECTING ENGINE..."}
-              </span>
+              <Plane className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
             </div>
-          </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="font-display type-20 font-bold" style={{ color: "var(--text-primary)" }}>
+                  NAPIER
+                </span>
+                <span
+                  className="font-mono-data type-12 rounded px-1.5 py-0.5 font-medium"
+                  style={{
+                    backgroundColor: "var(--accent-soft)",
+                    color: "var(--accent)",
+                  }}
+                >
+                  2.0
+                </span>
+              </div>
+              <p className="hidden sm:block type-12 truncate" style={{ color: "var(--text-muted)" }}>
+                Airfare Index &amp; Route Telemetry
+              </p>
+            </div>
+          </a>
 
-          {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-6" aria-label="Main Navigation">
-            {navLinks.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-cyan-500 dark:hover:text-cyan-400 transition-colors py-1 focus:outline-none focus-visible:underline"
-              >
-                {link.label}
-              </a>
-            ))}
-          </nav>
-
-          {/* Action Controls */}
-          <div className="flex items-center gap-2 sm:gap-2.5">
-            {/* Direct Google Flights External Verification Link */}
-            <a
-              href={flightsTargetUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Verify pricing on Google Flights India (POS: gl=in, curr=INR)"
-              className="flex min-h-[44px] items-center gap-1.5 sm:gap-2 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-white/70 dark:bg-slate-850 px-3 sm:px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-sm transition hover:bg-slate-100 dark:hover:bg-slate-800 hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+          {/* Status indicators (desktop xl) */}
+          <div className="hidden xl:flex items-center gap-2 pl-2">
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 type-12 font-medium"
+              style={{ backgroundColor: backendBadge.bg, color: backendBadge.color }}
             >
-              <span className="hidden sm:inline">Google Flights</span>
-              <span className="sm:hidden">GFlights</span>
-              <ExternalLink className="h-3.5 w-3.5 opacity-70" />
-            </a>
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: backendBadge.color }}
+                aria-hidden="true"
+              />
+              {backendBadge.label}
+            </span>
 
-            {/* AI Assistant Button */}
-            <button
-              type="button"
-              onClick={onOpenAssistant}
-              aria-label="Open NAPIER AI route copilot"
-              className="flex min-h-[44px] items-center gap-1.5 sm:gap-2 rounded-xl bg-gradient-to-r from-cyan-500 via-indigo-500 to-purple-600 px-3 sm:px-4 py-2 text-xs font-bold text-white shadow-md shadow-purple-500/20 transition hover:opacity-95 hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 type-12 font-medium"
+              style={{ backgroundColor: "var(--surface-raised)", color: rtBadge.color }}
+              title={`Supabase Realtime: ${rtBadge.label}`}
             >
-              <Sparkles className="h-4 w-4" />
-              <span className="hidden md:inline">AI Copilot</span>
-            </button>
-
-            {/* Theme Toggle Button (44px min tap target) */}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
-              title={isDark ? "Switch to light theme" : "Switch to dark theme"}
-              className="flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-white/70 dark:bg-slate-850 text-slate-700 dark:text-slate-200 shadow-sm transition hover:bg-slate-100 dark:hover:bg-slate-800 hover:scale-105 active:scale-95 cursor-pointer"
-            >
-              {isDark ? (
-                <Sun className="h-4 w-4 text-amber-400" />
+              {realtimeStatus === "OFFLINE" ? (
+                <WifiOff className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
               ) : (
-                <Moon className="h-4 w-4 text-indigo-600" />
+                <Wifi className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
               )}
-            </button>
-
-            {/* Mobile Hamburger Button */}
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              aria-expanded={mobileMenuOpen}
-              aria-label="Toggle navigation menu"
-              className="lg:hidden flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-white/70 dark:bg-slate-850 text-slate-700 dark:text-slate-200 shadow-sm transition hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-            </button>
+              <span>{rtBadge.label}</span>
+              {pendingDraftCount > 0 ? (
+                <span className="font-mono-data">({pendingDraftCount} queued)</span>
+              ) : null}
+            </span>
           </div>
         </div>
 
-        {/* Mobile Navigation Dropdown Menu */}
-        {mobileMenuOpen && (
-          <div className="lg:hidden mt-3 pt-3 border-t border-slate-200/60 dark:border-slate-800/60 flex flex-col gap-2">
-            {navLinks.map((link) => (
+        {/* Desktop Nav */}
+        <nav className="hidden lg:flex items-center gap-1" aria-label="Primary sections">
+          {NAV_ITEMS.map((item) => {
+            const isActive = activeSection === item.id;
+            return (
               <a
-                key={link.href}
-                href={link.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex min-h-[44px] items-center px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                key={item.id}
+                href={`#${item.id}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate(item.id);
+                }}
+                aria-current={isActive ? "page" : undefined}
+                className="napier-transition rounded-lg px-3 py-2 type-14 font-medium whitespace-nowrap"
+                style={{
+                  backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
+                  color: isActive ? "var(--accent)" : "var(--text-muted)",
+                }}
               >
-                {link.label}
+                {item.label}
               </a>
-            ))}
-          </div>
-        )}
+            );
+          })}
+        </nav>
+
+        {/* Actions */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            aria-label="Open command palette (Ctrl+K)"
+            title="Command palette (Ctrl+K)"
+            className="secondary-action-btn px-3"
+          >
+            <Command className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            <span className="hidden md:inline type-14">Search</span>
+            <kbd
+              className="hidden md:inline-block font-mono-data type-12 rounded px-1.5 py-0.5"
+              style={{
+                backgroundColor: "var(--surface-raised)",
+                border: "1px solid var(--border)",
+                color: "var(--text-muted)",
+              }}
+            >
+              K
+            </kbd>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCopy}
+            aria-label={copied ? "Share link copied" : "Copy shareable route link"}
+            title="Copy shareable link"
+            className="interactive-icon-btn px-2.5 gap-1.5"
+          >
+            {copied ? (
+              <Check className="h-4 w-4" style={{ color: "var(--success)" }} strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <Share2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            )}
+            <span className="hidden xl:inline type-14">{copied ? "Copied" : "Share"}</span>
+          </button>
+
+          {googleFlightsUrl ? (
+            <a
+              href={googleFlightsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Verify fares on Google Flights India"
+              title="Open on Google Flights India"
+              className="hidden sm:inline-flex secondary-action-btn px-3"
+            >
+              <span>Google Flights</span>
+              <ExternalLink className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            </a>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={onOpenAssistant}
+            aria-label="Open AI Route Copilot"
+            className="primary-action-btn px-3"
+          >
+            <Sparkles className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            <span className="hidden sm:inline">Copilot</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+            title={isDark ? "Switch to light theme" : "Switch to dark theme"}
+            className="interactive-icon-btn"
+          >
+            {isDark ? (
+              <Sun className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileOpen((prev) => !prev)}
+            aria-expanded={mobileOpen}
+            aria-label="Toggle navigation menu"
+            className="lg:hidden interactive-icon-btn"
+          >
+            {mobileOpen ? (
+              <X className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <Menu className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+            )}
+          </button>
+        </div>
       </div>
+
+      {/* Mobile Navigation Drawer */}
+      {mobileOpen ? (
+        <nav
+          className="lg:hidden px-4 pb-4 pt-2 space-y-1"
+          style={{ borderTop: "1px solid var(--border)", backgroundColor: "var(--surface)" }}
+          aria-label="Mobile navigation"
+        >
+          {NAV_ITEMS.map((item) => {
+            const isActive = activeSection === item.id;
+            return (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate(item.id);
+                  setMobileOpen(false);
+                }}
+                aria-current={isActive ? "page" : undefined}
+                className="flex min-h-[44px] items-center rounded-lg px-3 py-2 type-14 font-medium"
+                style={{
+                  backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
+                  color: isActive ? "var(--accent)" : "var(--text-primary)",
+                }}
+              >
+                {item.label}
+              </a>
+            );
+          })}
+          {googleFlightsUrl ? (
+            <a
+              href={googleFlightsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex min-h-[44px] items-center justify-between rounded-lg px-3 py-2 type-14 font-medium"
+              style={{ color: "var(--accent)" }}
+            >
+              <span>Verify on Google Flights</span>
+              <ExternalLink className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            </a>
+          ) : null}
+        </nav>
+      ) : null}
     </header>
   );
 }

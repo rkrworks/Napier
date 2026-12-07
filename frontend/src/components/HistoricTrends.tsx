@@ -1,228 +1,353 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
+  Bar,
+  BarChart,
   CartesianGrid,
   Line,
   LineChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
-  ReferenceLine,
 } from "recharts";
-import { fetchIndexTrends, type IndexPoint } from "@/lib/api";
+import { Database, History } from "lucide-react";
+import { fetchIndexTrends, isApiConfigured, type IndexPoint } from "@/lib/api";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
+import { listIndexMetricsDirect } from "@/lib/supabase/queries";
+import { inr } from "@/lib/format";
 import { useIsDark } from "@/lib/theme";
-import { History, Database, AlertCircle, RefreshCw } from "lucide-react";
+import { EmptyState, ErrorState, SkeletonView } from "./ViewState";
 
 const LEAD_TIMES = [1, 7, 15, 30, 45];
 
 interface HistoricTrendsProps {
-  route: string | null;
+  route: string;
+}
+
+interface LeadCurvePoint {
+  lead: string;
+  leadDays: number;
+  jevons: number;
+  avgFare: number;
+  date: string;
+}
+
+interface FetchState {
+  key: string;
+  points: IndexPoint[];
+  leadCurve: LeadCurvePoint[];
+  sourceLabel: "API" | "Supabase" | null;
+  error: string | null;
+}
+
+async function loadLeadSeries(
+  route: string,
+  lt: number
+): Promise<{ data: IndexPoint[]; src: "API" | "Supabase" }> {
+  if (isApiConfigured()) {
+    try {
+      const res = await fetchIndexTrends(route, lt);
+      return { data: res.data, src: "API" };
+    } catch (apiErr) {
+      if (isSupabaseConfigured()) {
+        const direct = await listIndexMetricsDirect(route, lt);
+        return { data: direct, src: "Supabase" };
+      }
+      throw apiErr;
+    }
+  }
+  if (isSupabaseConfigured()) {
+    const direct = await listIndexMetricsDirect(route, lt);
+    return { data: direct, src: "Supabase" };
+  }
+  throw new Error(
+    "Neither backend API nor Supabase is configured to load archived Jevons metrics."
+  );
 }
 
 export default function HistoricTrends({ route }: HistoricTrendsProps) {
   const isDark = useIsDark();
   const [lead, setLead] = useState(15);
   const [range, setRange] = useState<"30d" | "ALL">("ALL");
-  const [state, setState] = useState<{
-    key: string;
-    data: IndexPoint[];
-    error: string | null;
-  } | null>(null);
+  const [viewMode, setViewMode] = useState<"series" | "lead-curve">("series");
+  const [retryCount, setRetryCount] = useState(0);
+  const [state, setState] = useState<FetchState | null>(null);
 
-  const queryKey = route ? `${route}:${lead}` : null;
+  const leadSelectId = useId();
+  const queryKey = `${route}:${lead}:${retryCount}`;
 
   useEffect(() => {
-    if (!route || !queryKey) return;
     let stale = false;
 
-    fetchIndexTrends(route, lead)
-      .then((res) => {
+    async function run() {
+      try {
+        const selected = await loadLeadSeries(route, lead);
+        const allLeads = await Promise.all(
+          LEAD_TIMES.map(async (lt) => {
+            if (lt === lead) return { lt, rows: selected.data };
+            try {
+              const res = await loadLeadSeries(route, lt);
+              return { lt, rows: res.data };
+            } catch {
+              return { lt, rows: [] as IndexPoint[] };
+            }
+          })
+        );
+
+        const curve: LeadCurvePoint[] = allLeads
+          .map(({ lt, rows }) => {
+            if (!rows || rows.length === 0) return null;
+            const latest = rows[rows.length - 1];
+            return {
+              lead: `T+${lt}d`,
+              leadDays: lt,
+              jevons: Number(latest.jevons_index_value.toFixed(2)),
+              avgFare: Math.round(latest.avg_base_fare),
+              date: latest.calculation_date,
+            };
+          })
+          .filter((x): x is LeadCurvePoint => x !== null);
+
         if (!stale) {
           setState({
             key: queryKey,
-            data: res.data,
+            points: selected.data,
+            leadCurve: curve,
+            sourceLabel: selected.src,
             error: null,
           });
         }
-      })
-      .catch((err: Error) => {
+      } catch (err: unknown) {
         if (!stale) {
           setState({
             key: queryKey,
-            data: [],
-            error: err.message,
+            points: [],
+            leadCurve: [],
+            sourceLabel: null,
+            error:
+              err instanceof Error
+                ? err.message
+                : "Failed to load archived Jevons index metrics.",
           });
         }
-      });
+      }
+    }
 
+    void run();
     return () => {
       stale = true;
     };
   }, [route, lead, queryKey]);
 
-  const loading = !!queryKey && state?.key !== queryKey;
+  const loading = state?.key !== queryKey;
+  const current = state?.key === queryKey ? state : null;
 
-  const rows = useMemo(() => {
-    if (!state || state.key !== queryKey) return [];
-    if (range === "ALL") return state.data;
+  const filteredRows = useMemo(() => {
+    const pts = current?.points ?? [];
+    if (range === "ALL") return pts;
     const cutoff = new Date();
     cutoff.setDate(cutoff.getDate() - 30);
-    return state.data.filter((d) => new Date(d.calculation_date) >= cutoff);
-  }, [state, queryKey, range]);
+    return pts.filter((p) => new Date(p.calculation_date) >= cutoff);
+  }, [current, range]);
 
-  const axisColor = isDark ? "#94a3b8" : "#64748b";
-  const gridColor = isDark ? "rgba(255, 255, 255, 0.07)" : "rgba(15, 23, 42, 0.08)";
-
-  const pillClass = (active: boolean) =>
-    `min-h-[36px] rounded-lg px-3 py-1 text-xs font-bold transition ${
-      active
-        ? "bg-gradient-to-r from-cyan-500 to-purple-600 text-white shadow-sm"
-        : "glass-inner text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-    }`;
+  const axisColor = isDark ? "#94a3b8" : "#475569";
+  const gridColor = isDark ? "#263241" : "#d0d7de";
+  const accentColor = isDark ? "#38bdf8" : "#0369a1";
 
   return (
-    <section className="glass p-5 sm:p-6 shadow-xl space-y-5">
-      {/* Header and Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/60 dark:border-slate-800/60 pb-4">
+    <section id="trends" aria-labelledby="trends-heading" className="surface-card p-5 sm:p-6 space-y-5">
+      <div
+        className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-4"
+        style={{ borderBottom: "1px solid var(--border)" }}
+      >
         <div>
           <div className="flex items-center gap-2">
-            <History className="h-5 w-5 text-purple-500" />
-            <h2 className="text-xl font-bold font-mono tracking-tight text-slate-900 dark:text-slate-100">
-              Archived Jevons Price Index
+            <History className="h-5 w-5" style={{ color: "var(--accent)" }} strokeWidth={1.75} aria-hidden="true" />
+            <h2 id="trends-heading" className="type-20 font-bold" style={{ color: "var(--text-primary)" }}>
+              Archived Jevons Index &amp; Lead-Time Curve
             </h2>
+            {current?.sourceLabel ? (
+              <span
+                className="type-12 rounded px-2 py-0.5 font-medium"
+                style={{ backgroundColor: "var(--surface-raised)", color: "var(--text-muted)" }}
+              >
+                Source: {current.sourceLabel}
+              </span>
+            ) : null}
           </div>
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">
-            {route ? `Tracking ${route} relative to 100.0 (₹4,000 base)` : "Select a route to view history"}
+          <p className="type-14 mt-1" style={{ color: "var(--text-muted)" }}>
+            Historical Jevons metrics from <span className="font-mono-data">airfare_index_metrics</span> for{" "}
+            <span className="font-mono-data font-semibold">{route}</span> (100.0 = ₹4,000 baseline)
           </p>
         </div>
 
-        {/* Filter Controls */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5">
-            <label
-              htmlFor="lead-select"
-              className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+          <div
+            className="inline-flex rounded-lg p-1"
+            style={{ backgroundColor: "var(--surface-raised)", border: "1px solid var(--border)" }}
+          >
+            <button
+              type="button"
+              aria-pressed={viewMode === "series"}
+              onClick={() => setViewMode("series")}
+              className="min-h-[36px] rounded-md px-3 type-12 font-semibold cursor-pointer"
+              style={{
+                backgroundColor: viewMode === "series" ? "var(--accent)" : "transparent",
+                color: viewMode === "series" ? "var(--accent-ink)" : "var(--text-muted)",
+              }}
             >
-              Lead:
-            </label>
-            <select
-              id="lead-select"
-              value={lead}
-              onChange={(e) => setLead(Number(e.target.value))}
-              aria-label="Lead time days"
-              className="min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white/80 dark:bg-slate-850 px-3 py-1 text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none"
+              Date Series
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === "lead-curve"}
+              onClick={() => setViewMode("lead-curve")}
+              className="min-h-[36px] rounded-md px-3 type-12 font-semibold cursor-pointer"
+              style={{
+                backgroundColor: viewMode === "lead-curve" ? "var(--accent)" : "transparent",
+                color: viewMode === "lead-curve" ? "var(--accent-ink)" : "var(--text-muted)",
+              }}
             >
-              {LEAD_TIMES.map((d) => (
-                <option key={d} value={d}>
-                  {d}-day lead
-                </option>
-              ))}
-            </select>
+              Lead-Time Curve
+            </button>
           </div>
 
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              className={pillClass(range === "30d")}
-              onClick={() => setRange("30d")}
-            >
-              30 Days
-            </button>
-            <button
-              type="button"
-              className={pillClass(range === "ALL")}
-              onClick={() => setRange("ALL")}
-            >
-              All Archive
-            </button>
-          </div>
+          {viewMode === "series" ? (
+            <>
+              <div className="flex items-center gap-1.5">
+                <label
+                  htmlFor={leadSelectId}
+                  className="type-12 font-semibold uppercase tracking-wider"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  Lead
+                </label>
+                <select
+                  id={leadSelectId}
+                  value={lead}
+                  onChange={(e) => setLead(Number(e.target.value))}
+                  className="napier-input w-auto cursor-pointer"
+                >
+                  {LEAD_TIMES.map((d) => (
+                    <option key={d} value={d}>
+                      {d}-day lead
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                aria-pressed={range === "30d"}
+                onClick={() => setRange("30d")}
+                className="secondary-action-btn px-3"
+                style={{
+                  borderColor: range === "30d" ? "var(--accent)" : "var(--border)",
+                  color: range === "30d" ? "var(--accent)" : "var(--text-primary)",
+                }}
+              >
+                30D
+              </button>
+              <button
+                type="button"
+                aria-pressed={range === "ALL"}
+                onClick={() => setRange("ALL")}
+                className="secondary-action-btn px-3"
+                style={{
+                  borderColor: range === "ALL" ? "var(--accent)" : "var(--border)",
+                  color: range === "ALL" ? "var(--accent)" : "var(--text-primary)",
+                }}
+              >
+                All
+              </button>
+            </>
+          ) : null}
         </div>
       </div>
 
-      {/* Main Content Area */}
-      {!route ? (
-        <div className="flex h-72 min-h-[280px] flex-col items-center justify-center text-center">
-          <Database className="h-10 w-10 text-slate-400 dark:text-slate-600 mb-2" />
-          <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-            No route currently selected
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Analyze a route above to pull historical price index telemetry.
-          </p>
-        </div>
-      ) : loading ? (
-        <div className="flex h-72 min-h-[280px] flex-col items-center justify-center text-center">
-          <RefreshCw className="h-8 w-8 text-cyan-500 animate-spin mb-2" />
-          <p className="text-xs font-mono font-medium text-slate-500 dark:text-slate-400">
-            Querying Supabase index archive for {route} ({lead}-day lead)...
-          </p>
-        </div>
-      ) : state?.error ? (
-        <div className="flex h-72 min-h-[280px] flex-col items-center justify-center text-center p-4">
-          <AlertCircle className="h-8 w-8 text-rose-500 mb-2" />
-          <p className="text-sm font-bold text-rose-500">Supabase Archive Offline</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mt-1">{state.error}</p>
-        </div>
-      ) : rows.length === 0 ? (
-        <div className="flex h-72 min-h-[280px] flex-col items-center justify-center text-center p-4">
-          <Database className="h-10 w-10 text-slate-400 dark:text-slate-600 mb-2" />
-          <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
-            No Archived Index Records Yet
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mt-1">
-            No historical Jevons index points exist for {route} at a {lead}-day lead. Run{" "}
-            <code className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-[11px]">
-              python backend/napier_engine.py
-            </code>{" "}
-            to compute and archive historical daily metrics.
-          </p>
-        </div>
+      {loading ? (
+        <SkeletonView rows={4} />
+      ) : current?.error ? (
+        <ErrorState
+          title="Archive query failed"
+          message={current.error}
+          onRetry={() => setRetryCount((c) => c + 1)}
+        />
+      ) : viewMode === "lead-curve" ? (
+        (current?.leadCurve.length ?? 0) === 0 ? (
+          <EmptyState
+            icon={<Database className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}
+            title="No lead-time archive rows yet"
+            description={`No lead-time index rows exist for ${route} in airfare_index_metrics.`}
+          />
+        ) : (
+          <div className="h-72 min-h-[280px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={current?.leadCurve ?? []} margin={{ top: 12, right: 12, left: 8, bottom: 12 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                <XAxis dataKey="lead" stroke={axisColor} tick={{ fill: axisColor, fontSize: 12 }} />
+                <YAxis stroke={axisColor} tick={{ fill: axisColor, fontSize: 12 }} domain={["auto", "auto"]} width={52} />
+                <ReferenceLine y={100} stroke={accentColor} strokeDasharray="4 4" />
+                <Tooltip
+                  content={({ active, payload }) => {
+                    if (!active || !payload || !payload.length) return null;
+                    const p = payload[0].payload as LeadCurvePoint;
+                    return (
+                      <div className="surface-card p-3 space-y-1">
+                        <p className="font-mono-data type-12 font-semibold" style={{ color: "var(--text-muted)" }}>
+                          {p.lead} ({p.date})
+                        </p>
+                        <p className="font-mono-data type-16 font-bold" style={{ color: "var(--accent)" }}>
+                          Index {p.jevons.toFixed(2)}
+                        </p>
+                        <p className="font-mono-data type-12" style={{ color: "var(--text-muted)" }}>
+                          Avg Fare {inr(p.avgFare)}
+                        </p>
+                      </div>
+                    );
+                  }}
+                />
+                <Bar dataKey="jevons" fill={accentColor} radius={[6, 6, 0, 0]} maxBarSize={48} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )
+      ) : filteredRows.length === 0 ? (
+        <EmptyState
+          icon={<Database className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}
+          title="No archived index records yet"
+          description={`No Jevons index records exist for ${route} at a ${lead}-day lead.`}
+        />
       ) : (
-        <div className="h-80 min-h-[320px] w-full">
+        <div className="h-72 min-h-[280px] w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={rows} margin={{ top: 15, right: 15, left: 10, bottom: 15 }}>
+            <LineChart data={filteredRows} margin={{ top: 12, right: 12, left: 8, bottom: 12 }}>
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-              <XAxis
-                dataKey="calculation_date"
-                stroke={axisColor}
-                tick={{ fill: axisColor, fontSize: 11 }}
-              />
-              <YAxis
-                stroke={axisColor}
-                tick={{ fill: axisColor, fontSize: 11, fontWeight: 600 }}
-                domain={["auto", "auto"]}
-                width={50}
-              />
+              <XAxis dataKey="calculation_date" stroke={axisColor} tick={{ fill: axisColor, fontSize: 12 }} />
+              <YAxis stroke={axisColor} tick={{ fill: axisColor, fontSize: 12 }} domain={["auto", "auto"]} width={52} />
               <ReferenceLine
                 y={100}
-                stroke="#06b6d4"
+                stroke={axisColor}
                 strokeDasharray="4 4"
-                label={{
-                  value: "Base 100.0 (₹4,000)",
-                  fill: "#06b6d4",
-                  fontSize: 10,
-                  position: "top",
-                }}
+                label={{ value: "Base 100", fill: axisColor, fontSize: 12, position: "insideTopRight" }}
               />
               <Tooltip
                 content={({ active, payload }) => {
                   if (!active || !payload || !payload.length) return null;
                   const d = payload[0].payload as IndexPoint;
                   return (
-                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 p-3 shadow-2xl backdrop-blur-md">
-                      <p className="text-xs font-bold text-slate-900 dark:text-white font-mono">
+                    <div className="surface-card p-3 space-y-1">
+                      <p className="font-mono-data type-12 font-semibold" style={{ color: "var(--text-muted)" }}>
                         {d.calculation_date}
                       </p>
-                      <p className="text-base font-extrabold text-purple-500 font-mono mt-0.5">
-                        Index: {d.jevons_index_value.toFixed(2)}
+                      <p className="font-mono-data type-16 font-bold" style={{ color: "var(--accent)" }}>
+                        Index {d.jevons_index_value.toFixed(2)}
                       </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Avg Base Fare: ₹{Math.round(d.avg_base_fare).toLocaleString("en-IN")}
-                      </p>
-                      <p className="text-[10px] text-slate-400 mt-0.5">
-                        Samples: {d.sample_count} flights
+                      <p className="font-mono-data type-12" style={{ color: "var(--text-muted)" }}>
+                        Avg Base {inr(d.avg_base_fare)} · {d.sample_count} samples
                       </p>
                     </div>
                   );
@@ -231,11 +356,10 @@ export default function HistoricTrends({ route }: HistoricTrendsProps) {
               <Line
                 type="monotone"
                 dataKey="jevons_index_value"
-                name="Jevons Index"
-                stroke="#a855f7"
-                strokeWidth={2.5}
-                dot={{ r: 3, fill: "#a855f7" }}
-                activeDot={{ r: 6, fill: "#06b6d4" }}
+                stroke={accentColor}
+                strokeWidth={2}
+                dot={{ r: 3, fill: accentColor }}
+                activeDot={{ r: 5, fill: accentColor }}
               />
             </LineChart>
           </ResponsiveContainer>

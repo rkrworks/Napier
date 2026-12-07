@@ -2,45 +2,109 @@
 
 import { useSyncExternalStore } from "react";
 
+export type ThemeMode = "light" | "dark";
+export type ThemePreference = ThemeMode | "system";
+
+const STORAGE_KEY = "napier-theme";
+
+function getSystemTheme(): ThemeMode {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return "light";
+  }
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+export function getStoredPreference(): ThemePreference {
+  if (typeof window === "undefined") return "system";
+  try {
+    const val = localStorage.getItem(STORAGE_KEY);
+    if (val === "light" || val === "dark") return val;
+  } catch {
+    /* ignore storage errors */
+  }
+  return "system";
+}
+
+export function resolveEffectiveTheme(pref: ThemePreference = getStoredPreference()): ThemeMode {
+  return pref === "system" ? getSystemTheme() : pref;
+}
+
+function applyThemeToDocument(mode: ThemeMode) {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  root.classList.toggle("dark", mode === "dark");
+  root.setAttribute("data-theme", mode);
+}
+
 function subscribe(callback: () => void) {
   if (typeof window === "undefined") return () => {};
+
   const observer = new MutationObserver(callback);
   observer.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ["class", "data-theme"],
   });
-  return () => observer.disconnect();
+
+  const media =
+    typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-color-scheme: dark)")
+      : null;
+
+  const onMediaChange = () => {
+    if (getStoredPreference() === "system") {
+      applyThemeToDocument(getSystemTheme());
+    }
+    callback();
+  };
+
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === STORAGE_KEY) {
+      applyThemeToDocument(resolveEffectiveTheme());
+      callback();
+    }
+  };
+
+  media?.addEventListener("change", onMediaChange);
+  window.addEventListener("storage", onStorage);
+
+  return () => {
+    observer.disconnect();
+    media?.removeEventListener("change", onMediaChange);
+    window.removeEventListener("storage", onStorage);
+  };
 }
 
-/**
- * Returns true when <html> carries the .dark class.
- * Defaults to true for dark mode first-load.
- */
 export function useIsDark(): boolean {
   return useSyncExternalStore(
     subscribe,
     () => {
-      if (typeof document === "undefined") return true;
+      if (typeof document === "undefined") return false;
       return document.documentElement.classList.contains("dark");
     },
-    () => true
+    () => false
   );
 }
 
-export function setTheme(dark: boolean) {
-  if (typeof document === "undefined") return;
-  document.documentElement.classList.toggle("dark", dark);
-  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
-  document.documentElement.setAttribute("data-tone", dark ? "dark" : "light");
+export function useThemePreference(): ThemePreference {
+  return useSyncExternalStore(subscribe, getStoredPreference, () => "system");
+}
+
+export function setThemePreference(pref: ThemePreference) {
+  if (typeof window === "undefined") return;
   try {
-    localStorage.setItem("napier-theme", dark ? "dark" : "light");
+    if (pref === "system") {
+      localStorage.removeItem(STORAGE_KEY);
+    } else {
+      localStorage.setItem(STORAGE_KEY, pref);
+    }
   } catch {
-    /* ignore storage access restrictions */
+    /* ignore storage errors */
   }
+  applyThemeToDocument(resolveEffectiveTheme(pref));
 }
 
 export function toggleTheme() {
   if (typeof document === "undefined") return;
-  const isDark = document.documentElement.classList.contains("dark");
-  setTheme(!isDark);
+  const currentlyDark = document.documentElement.classList.contains("dark");
+  setThemePreference(currentlyDark ? "light" : "dark");
 }

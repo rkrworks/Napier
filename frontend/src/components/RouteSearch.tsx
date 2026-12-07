@@ -1,317 +1,452 @@
 "use client";
 
-import { useEffect, useRef, useState, useId } from "react";
-import { ArrowLeftRight, Calendar, Search, MapPin, Loader2 } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { ArrowLeftRight, Calendar, Loader2, MapPin, Search } from "lucide-react";
 import { fetchAirports, STATIC_AIRPORTS, type AirportItem } from "@/lib/api";
 import { isoDate } from "@/lib/format";
 
 interface RouteSearchProps {
-  initialOrigin?: string;
-  initialDestination?: string;
-  initialDate?: string;
+  origin: string;
+  destination: string;
+  departureDate: string;
   loading?: boolean;
   onSearch: (origin: string, destination: string, date: string) => void;
 }
 
-const POPULAR_ROUTES = [
-  { origin: "DEL", dest: "BOM", label: "DEL → BOM (Delhi - Mumbai)" },
-  { origin: "BLR", dest: "DEL", label: "BLR → DEL (Bengaluru - Delhi)" },
-  { origin: "HYD", dest: "BLR", label: "HYD → BLR (Hyderabad - Bengaluru)" },
-  { origin: "BOM", dest: "GOI", label: "BOM → GOI (Mumbai - Goa)" },
-  { origin: "MAA", dest: "DEL", label: "MAA → DEL (Chennai - Delhi)" },
+const FREQUENT_CORRIDORS = [
+  { origin: "DEL", destination: "BOM", label: "DEL-BOM" },
+  { origin: "BLR", destination: "DEL", label: "BLR-DEL" },
+  { origin: "HYD", destination: "BLR", label: "HYD-BLR" },
+  { origin: "BOM", destination: "GOI", label: "BOM-GOI" },
+  { origin: "MAA", destination: "DEL", label: "MAA-DEL" },
 ];
 
+const IATA_RE = /^[A-Z]{3}$/;
+
+interface AirportComboboxProps {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (code: string) => void;
+  placeholder: string;
+  errorId: string;
+  hasError: boolean;
+}
+
+function AirportCombobox({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+  errorId,
+  hasError,
+}: AirportComboboxProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [suggestions, setSuggestions] = useState<AirportItem[]>(STATIC_AIRPORTS.slice(0, 8));
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const listboxId = useId();
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    const query = value.trim();
+    fetchAirports(query).then((items) => {
+      if (active) {
+        setSuggestions(items);
+        setActiveIndex(items.length > 0 ? 0 : -1);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [value, isOpen]);
+
+  useEffect(() => {
+    const onOutsideClick = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onOutsideClick);
+    return () => document.removeEventListener("mousedown", onOutsideClick);
+  }, []);
+
+  const selectAirport = (item: AirportItem) => {
+    const code = item.iata.toUpperCase();
+    onChange(code);
+    setIsOpen(false);
+    setActiveIndex(-1);
+  };
+
+  const cityLabel = STATIC_AIRPORTS.find((a) => a.iata === value)?.city ?? "";
+  const activeOptionId =
+    isOpen && activeIndex >= 0 && suggestions[activeIndex]
+      ? `${listboxId}-opt-${suggestions[activeIndex].iata}`
+      : undefined;
+
+  return (
+    <div ref={containerRef} className="relative">
+      <label
+        htmlFor={id}
+        className="block type-12 font-semibold uppercase tracking-wider mb-1.5"
+        style={{ color: "var(--text-muted)" }}
+      >
+        {label}
+      </label>
+
+      <div className="relative flex items-center">
+        <MapPin
+          className="pointer-events-none absolute left-3 h-4 w-4"
+          style={{ color: "var(--accent)" }}
+          strokeWidth={1.75}
+          aria-hidden="true"
+        />
+        <input
+          id={id}
+          type="text"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={isOpen}
+          aria-controls={listboxId}
+          aria-activedescendant={activeOptionId}
+          aria-invalid={hasError}
+          aria-describedby={hasError ? errorId : undefined}
+          autoComplete="off"
+          value={value}
+          placeholder={placeholder}
+          onFocus={() => setIsOpen(true)}
+          onChange={(e) => {
+            const upper = e.target.value.toUpperCase().trimStart();
+            setIsOpen(true);
+            onChange(upper);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              if (!isOpen) {
+                setIsOpen(true);
+                return;
+              }
+              setActiveIndex((prev) =>
+                suggestions.length === 0 ? -1 : (prev + 1) % suggestions.length
+              );
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault();
+              if (!isOpen) {
+                setIsOpen(true);
+                return;
+              }
+              setActiveIndex((prev) =>
+                suggestions.length === 0
+                  ? -1
+                  : (prev - 1 + suggestions.length) % suggestions.length
+              );
+            } else if (e.key === "Home" && isOpen && suggestions.length > 0) {
+              e.preventDefault();
+              setActiveIndex(0);
+            } else if (e.key === "End" && isOpen && suggestions.length > 0) {
+              e.preventDefault();
+              setActiveIndex(suggestions.length - 1);
+            } else if (e.key === "Enter" && isOpen && activeIndex >= 0 && suggestions[activeIndex]) {
+              e.preventDefault();
+              selectAirport(suggestions[activeIndex]);
+            } else if (e.key === "Escape") {
+              setIsOpen(false);
+              setActiveIndex(-1);
+            }
+          }}
+          className="napier-input font-mono-data font-semibold pl-9 pr-20"
+        />
+        {cityLabel ? (
+          <span
+            className="pointer-events-none absolute right-3 type-12 truncate max-w-[84px]"
+            style={{ color: "var(--text-muted)" }}
+          >
+            {cityLabel}
+          </span>
+        ) : null}
+      </div>
+
+      {isOpen ? (
+        <ul
+          id={listboxId}
+          role="listbox"
+          aria-label={`${label} suggestions`}
+          className="surface-card absolute left-0 right-0 top-full z-50 mt-1 max-h-60 overflow-y-auto p-1"
+        >
+          {suggestions.length === 0 ? (
+            <li
+              className="px-3 py-2 type-12"
+              style={{ color: "var(--text-muted)" }}
+              role="option"
+              aria-selected={false}
+              aria-disabled="true"
+            >
+              No matching airports. Enter a 3-letter IATA code.
+            </li>
+          ) : (
+            suggestions.map((item, idx) => {
+              const selected = item.iata === value;
+              const active = idx === activeIndex;
+              return (
+                <li
+                  key={item.iata}
+                  id={`${listboxId}-opt-${item.iata}`}
+                  role="option"
+                  aria-selected={selected}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    selectAirport(item);
+                  }}
+                  onMouseEnter={() => setActiveIndex(idx)}
+                  className="flex min-h-[44px] cursor-pointer items-center justify-between rounded-lg px-3 py-2"
+                  style={{
+                    backgroundColor: active ? "var(--accent-soft)" : "transparent",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  <div className="min-w-0 pr-2">
+                    <p className="type-14 font-semibold truncate">{item.city}</p>
+                    <p className="type-12 truncate" style={{ color: "var(--text-muted)" }}>
+                      {item.name}
+                    </p>
+                  </div>
+                  <span className="font-mono-data type-14 font-semibold" style={{ color: "var(--accent)" }}>
+                    {item.iata}
+                  </span>
+                </li>
+              );
+            })
+          )}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 export default function RouteSearch({
-  initialOrigin = "DEL",
-  initialDestination = "BOM",
-  initialDate,
+  origin,
+  destination,
+  departureDate,
   loading = false,
   onSearch,
 }: RouteSearchProps) {
-  const [origin, setOrigin] = useState(initialOrigin.toUpperCase());
-  const [destination, setDestination] = useState(initialDestination.toUpperCase());
-  const [date, setDate] = useState(initialDate || isoDate(1));
+  const [prevProps, setPrevProps] = useState({ origin, destination, departureDate });
+  const [draftOrigin, setDraftOrigin] = useState(origin.toUpperCase());
+  const [draftDest, setDraftDest] = useState(destination.toUpperCase());
+  const [draftDate, setDraftDate] = useState(departureDate);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
-  // Autocomplete states
-  const [originQuery, setOriginQuery] = useState("");
-  const [destQuery, setDestQuery] = useState("");
-  const [originSuggestions, setOriginSuggestions] = useState<AirportItem[]>([]);
-  const [destSuggestions, setDestSuggestions] = useState<AirportItem[]>([]);
-  const [showOriginMenu, setShowOriginMenu] = useState(false);
-  const [showDestMenu, setShowDestMenu] = useState(false);
+  if (
+    origin !== prevProps.origin ||
+    destination !== prevProps.destination ||
+    departureDate !== prevProps.departureDate
+  ) {
+    setPrevProps({ origin, destination, departureDate });
+    setDraftOrigin(origin.toUpperCase());
+    setDraftDest(destination.toUpperCase());
+    setDraftDate(departureDate);
+  }
 
-  const originBlurTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const destBlurTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const originId = useId();
+  const destId = useId();
+  const dateId = useId();
+  const errorId = useId();
 
-  const originInputId = useId();
-  const destInputId = useId();
-  const dateInputId = useId();
+  const validateAndSubmit = (o: string, d: string, dt: string) => {
+    const cleanO = o.trim().toUpperCase();
+    const cleanD = d.trim().toUpperCase();
+    const today = isoDate(0);
 
-  useEffect(() => {
-    return () => {
-      if (originBlurTimeoutRef.current) clearTimeout(originBlurTimeoutRef.current);
-      if (destBlurTimeoutRef.current) clearTimeout(destBlurTimeoutRef.current);
-    };
-  }, []);
+    if (!IATA_RE.test(cleanO)) {
+      setValidationError("Origin must be a valid 3-letter IATA code (e.g. DEL).");
+      return;
+    }
+    if (!IATA_RE.test(cleanD)) {
+      setValidationError("Destination must be a valid 3-letter IATA code (e.g. BOM).");
+      return;
+    }
+    if (cleanO === cleanD) {
+      setValidationError("Origin and destination airports must differ.");
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dt) || dt < today) {
+      setValidationError("Departure date must be today or a future date (YYYY-MM-DD).");
+      return;
+    }
 
-  useEffect(() => {
-    if (!showOriginMenu) return;
-    let active = true;
-    fetchAirports(originQuery || origin).then((items) => {
-      if (active) setOriginSuggestions(items);
-    });
-    return () => {
-      active = false;
-    };
-  }, [originQuery, origin, showOriginMenu]);
-
-  useEffect(() => {
-    if (!showDestMenu) return;
-    let active = true;
-    fetchAirports(destQuery || destination).then((items) => {
-      if (active) setDestSuggestions(items);
-    });
-    return () => {
-      active = false;
-    };
-  }, [destQuery, destination, showDestMenu]);
+    setValidationError(null);
+    onSearch(cleanO, cleanD, dt);
+  };
 
   const handleSwap = () => {
-    const tempOrigin = origin;
-    setOrigin(destination);
-    setDestination(tempOrigin);
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!origin || !destination) return;
-    if (origin === destination) return;
-    onSearch(origin, destination, date);
-  };
-
-  const getAirportCity = (code: string) => {
-    const item = STATIC_AIRPORTS.find((a) => a.iata === code);
-    return item ? item.city : code;
+    setDraftOrigin(draftDest);
+    setDraftDest(draftOrigin);
+    setValidationError(null);
   };
 
   return (
-    <section className="glass relative z-30 p-5 sm:p-7 md:p-8 shadow-xl">
-      <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-        {/* Main Search Controls Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 sm:gap-4 items-end">
-          {/* Origin Airport Input */}
-          <div className="relative md:col-span-4">
-            <label
-              htmlFor={originInputId}
-              className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5"
-            >
-              Origin (Departure Airport)
-            </label>
-            <div className="relative flex items-center">
-              <div className="pointer-events-none absolute left-3.5 flex items-center text-slate-400">
-                <MapPin className="h-4 w-4 text-cyan-500" />
-              </div>
-              <input
-                id={originInputId}
-                type="text"
-                value={originQuery ? originQuery : origin}
-                onChange={(e) => {
-                  const val = e.target.value.toUpperCase();
-                  setOriginQuery(val);
-                  if (val.length === 3) setOrigin(val);
-                }}
-                onFocus={() => setShowOriginMenu(true)}
-                onBlur={() => {
-                  originBlurTimeoutRef.current = setTimeout(() => {
-                    setShowOriginMenu(false);
-                    setOriginQuery("");
-                  }, 200);
-                }}
-                placeholder="Airport or City (e.g. DEL)"
-                aria-label="Origin Airport code or city"
-                className="min-h-[48px] w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 pl-10 pr-16 py-2.5 font-mono text-sm font-bold text-slate-900 dark:text-white outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20"
-              />
-              <span className="pointer-events-none absolute right-3.5 text-xs font-semibold text-slate-400 truncate max-w-[80px]">
-                {getAirportCity(origin)}
-              </span>
-            </div>
+    <section
+      aria-labelledby="route-search-heading"
+      className="surface-card p-5 sm:p-6 space-y-4"
+    >
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <h2 id="route-search-heading" className="type-20 font-semibold" style={{ color: "var(--text-primary)" }}>
+            Query Live Route Telemetry
+          </h2>
+          <p className="type-14" style={{ color: "var(--text-muted)" }}>
+            One-way fares aligned with Google Flights India (POS gl=in, INR)
+          </p>
+        </div>
+      </div>
 
-            {/* Origin Suggestions Dropdown */}
-            {showOriginMenu && originSuggestions.length > 0 && (
-              <div className="absolute left-0 right-0 top-full mt-1.5 max-h-56 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl z-50 p-1">
-                {originSuggestions.map((item) => (
-                  <button
-                    key={`origin-${item.iata}`}
-                    type="button"
-                    onMouseDown={() => {
-                      setOrigin(item.iata);
-                      setOriginQuery("");
-                      setShowOriginMenu(false);
-                    }}
-                    className="flex min-h-[44px] w-full items-center justify-between rounded-lg px-3 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                  >
-                    <div>
-                      <p className="text-xs font-bold text-slate-900 dark:text-white">
-                        {item.city} ({item.iata})
-                      </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[200px]">
-                        {item.name}
-                      </p>
-                    </div>
-                    <span className="font-mono text-xs font-bold text-cyan-600 dark:text-cyan-400">
-                      {item.iata}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          validateAndSubmit(draftOrigin, draftDest, draftDate);
+        }}
+        className="space-y-4"
+      >
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div className="md:col-span-4">
+            <AirportCombobox
+              id={originId}
+              label="Origin Airport"
+              value={draftOrigin}
+              onChange={(val) => {
+                setDraftOrigin(val);
+                setValidationError(null);
+              }}
+              placeholder="DEL or Delhi"
+              errorId={errorId}
+              hasError={Boolean(validationError)}
+            />
           </div>
 
-          {/* Swap Airports Button (Min 44px tap target) */}
           <div className="flex justify-center md:col-span-1">
             <button
               type="button"
               onClick={handleSwap}
+              disabled={loading}
               aria-label="Swap origin and destination airports"
               title="Swap origin and destination"
-              className="flex h-12 w-12 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-850 text-slate-700 dark:text-slate-200 shadow-sm transition hover:bg-cyan-500 hover:text-white dark:hover:bg-cyan-500 hover:scale-105 active:scale-95 cursor-pointer"
+              className="interactive-icon-btn w-full md:w-11"
             >
-              <ArrowLeftRight className="h-4 w-4" />
+              <ArrowLeftRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </button>
           </div>
 
-          {/* Destination Airport Input */}
-          <div className="relative md:col-span-4">
-            <label
-              htmlFor={destInputId}
-              className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5"
-            >
-              Destination (Arrival Airport)
-            </label>
-            <div className="relative flex items-center">
-              <div className="pointer-events-none absolute left-3.5 flex items-center text-slate-400">
-                <MapPin className="h-4 w-4 text-purple-500" />
-              </div>
-              <input
-                id={destInputId}
-                type="text"
-                value={destQuery ? destQuery : destination}
-                onChange={(e) => {
-                  const val = e.target.value.toUpperCase();
-                  setDestQuery(val);
-                  if (val.length === 3) setDestination(val);
-                }}
-                onFocus={() => setShowDestMenu(true)}
-                onBlur={() => {
-                  destBlurTimeoutRef.current = setTimeout(() => {
-                    setShowDestMenu(false);
-                    setDestQuery("");
-                  }, 200);
-                }}
-                placeholder="Airport or City (e.g. BOM)"
-                aria-label="Destination Airport code or city"
-                className="min-h-[48px] w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 pl-10 pr-16 py-2.5 font-mono text-sm font-bold text-slate-900 dark:text-white outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20"
-              />
-              <span className="pointer-events-none absolute right-3.5 text-xs font-semibold text-slate-400 truncate max-w-[80px]">
-                {getAirportCity(destination)}
-              </span>
-            </div>
-
-            {/* Destination Suggestions Dropdown */}
-            {showDestMenu && destSuggestions.length > 0 && (
-              <div className="absolute left-0 right-0 top-full mt-1.5 max-h-56 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl z-50 p-1">
-                {destSuggestions.map((item) => (
-                  <button
-                    key={`dest-${item.iata}`}
-                    type="button"
-                    onMouseDown={() => {
-                      setDestination(item.iata);
-                      setDestQuery("");
-                      setShowDestMenu(false);
-                    }}
-                    className="flex min-h-[44px] w-full items-center justify-between rounded-lg px-3 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                  >
-                    <div>
-                      <p className="text-xs font-bold text-slate-900 dark:text-white">
-                        {item.city} ({item.iata})
-                      </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[200px]">
-                        {item.name}
-                      </p>
-                    </div>
-                    <span className="font-mono text-xs font-bold text-purple-600 dark:text-purple-400">
-                      {item.iata}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
+          <div className="md:col-span-4">
+            <AirportCombobox
+              id={destId}
+              label="Destination Airport"
+              value={draftDest}
+              onChange={(val) => {
+                setDraftDest(val);
+                setValidationError(null);
+              }}
+              placeholder="BOM or Mumbai"
+              errorId={errorId}
+              hasError={Boolean(validationError)}
+            />
           </div>
 
-          {/* Date Picker Input */}
-          <div className="relative md:col-span-2">
+          <div className="md:col-span-2">
             <label
-              htmlFor={dateInputId}
-              className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5"
+              htmlFor={dateId}
+              className="block type-12 font-semibold uppercase tracking-wider mb-1.5"
+              style={{ color: "var(--text-muted)" }}
             >
               Departure Date
             </label>
             <div className="relative flex items-center">
-              <div className="pointer-events-none absolute left-3 flex items-center text-slate-400">
-                <Calendar className="h-4 w-4 text-slate-400" />
-              </div>
+              <Calendar
+                className="pointer-events-none absolute left-3 h-4 w-4"
+                style={{ color: "var(--text-muted)" }}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
               <input
-                id={dateInputId}
+                id={dateId}
                 type="date"
-                value={date}
+                value={draftDate}
                 min={isoDate(0)}
-                onChange={(e) => setDate(e.target.value)}
-                aria-label="Flight departure date"
-                className="min-h-[48px] w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 pl-9 pr-2 py-2.5 font-mono text-xs font-bold text-slate-900 dark:text-white outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20"
+                onChange={(e) => {
+                  setDraftDate(e.target.value);
+                  setValidationError(null);
+                }}
+                aria-invalid={Boolean(validationError)}
+                aria-describedby={validationError ? errorId : undefined}
+                className="napier-input font-mono-data font-medium pl-9"
               />
             </div>
           </div>
 
-          {/* Submit Search Button (Min 44px tap target) */}
           <div className="md:col-span-1">
             <button
               type="submit"
               disabled={loading}
-              aria-label="Run airfare query"
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 via-indigo-500 to-purple-600 px-4 py-2.5 font-bold text-white shadow-lg shadow-cyan-500/20 transition hover:opacity-95 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+              aria-label="Search live fares"
+              className="primary-action-btn w-full"
             >
               {loading ? (
-                <Loader2 className="h-5 w-5 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
               ) : (
-                <Search className="h-5 w-5" />
+                <Search className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               )}
+              <span className="md:sr-only">Search Fares</span>
             </button>
           </div>
         </div>
 
-        {/* Popular Route Shortcuts Pill Bar */}
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/60">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-400 mr-1">
-            Frequent Corridors:
+        {validationError ? (
+          <p
+            id={errorId}
+            role="alert"
+            className="type-14 font-medium rounded-lg px-3 py-2"
+            style={{
+              backgroundColor: "var(--danger-soft)",
+              color: "var(--danger)",
+              border: "1px solid var(--danger)",
+            }}
+          >
+            {validationError}
+          </p>
+        ) : null}
+
+        <div
+          className="flex flex-wrap items-center gap-2 pt-3"
+          style={{ borderTop: "1px solid var(--border)" }}
+        >
+          <span className="type-12 font-semibold uppercase tracking-wider mr-1" style={{ color: "var(--text-muted)" }}>
+            Frequent Corridors
           </span>
-          {POPULAR_ROUTES.map((r) => {
-            const isActive = origin === r.origin && destination === r.dest;
+          {FREQUENT_CORRIDORS.map((corridor) => {
+            const isSelected =
+              origin.toUpperCase() === corridor.origin &&
+              destination.toUpperCase() === corridor.destination;
             return (
               <button
-                key={r.label}
+                key={corridor.label}
                 type="button"
+                disabled={loading}
                 onClick={() => {
-                  setOrigin(r.origin);
-                  setDestination(r.dest);
-                  onSearch(r.origin, r.dest, date);
+                  setDraftOrigin(corridor.origin);
+                  setDraftDest(corridor.destination);
+                  validateAndSubmit(corridor.origin, corridor.destination, draftDate);
                 }}
-                className={`flex min-h-[44px] items-center rounded-xl border px-3.5 py-1.5 text-xs font-mono font-semibold transition hover:scale-105 active:scale-95 cursor-pointer ${
-                  isActive
-                    ? "border-cyan-500 bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 font-bold"
-                    : "border-slate-200/80 dark:border-slate-800/80 bg-white/50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700 hover:text-slate-900 dark:hover:text-white"
-                }`}
+                className="napier-transition min-h-[44px] rounded-lg px-3 py-1.5 font-mono-data type-12 font-semibold cursor-pointer disabled:opacity-50"
+                style={{
+                  backgroundColor: isSelected ? "var(--accent-soft)" : "var(--surface-raised)",
+                  color: isSelected ? "var(--accent)" : "var(--text-primary)",
+                  border: `1px solid ${isSelected ? "var(--accent)" : "var(--border)"}`,
+                }}
               >
-                <span>{r.label}</span>
+                {corridor.label}
               </button>
             );
           })}

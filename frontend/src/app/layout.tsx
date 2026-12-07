@@ -1,57 +1,80 @@
 import type { Metadata, Viewport } from "next";
+import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { withBasePath } from "@/lib/basePath";
 import "./globals.css";
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-body",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-mono",
+  display: "swap",
+});
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
-    { media: "(prefers-color-scheme: dark)", color: "#0a0d14" },
+    { media: "(prefers-color-scheme: light)", color: "#f6f8fa" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b1016" },
   ],
 };
 
 export const metadata: Metadata = {
-  title: "NAPIER v2.0 · National Airfare Price Index & Live Flight Telemetry",
+  title: "NAPIER · National Airfare Price Index & Route Telemetry",
   description:
-    "National Airfare Price Index Engine: real-time one-way airfare quotes directly aligned with Google Flights via SerpApi, festival surge projections, and archived Jevons price index metrics.",
-  other: {
-    "page-type": "software",
-    "site-kind": "software",
+    "Live one-way Indian airfare quotes aligned with Google Flights, Jevons price index tracking, corridor watchlists, and demand forecasts.",
+  manifest: withBasePath("/manifest.webmanifest"),
+  icons: {
+    icon: withBasePath("/icons/icon-192.svg"),
+    apple: withBasePath("/icons/icon-192.svg"),
   },
 };
 
-const themeScript = `try{
-  var t = localStorage.getItem("napier-theme");
-  var isDark = t ? t === "dark" : true;
-  document.documentElement.classList.toggle("dark", isDark);
-  document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
-  document.documentElement.setAttribute("data-tone", isDark ? "dark" : "light");
-} catch(e) {
-  document.documentElement.classList.add("dark");
-  document.documentElement.setAttribute("data-theme", "dark");
-  document.documentElement.setAttribute("data-tone", "dark");
-}`;
+const themeInitScript = `try{
+  var s = localStorage.getItem("napier-theme");
+  var m = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  var t = (s === "light" || s === "dark") ? s : (m ? "dark" : "light");
+  var r = document.documentElement;
+  r.classList.toggle("dark", t === "dark");
+  r.setAttribute("data-theme", t);
+}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html
       lang="en"
-      className="dark"
-      data-type="software"
-      data-theme="dark"
-      data-tone="dark"
-      data-ground="painting"
-      data-radius="soft"
-      data-buttons="solid"
+      className={`${plusJakarta.variable} ${inter.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
       <head>
-        <meta name="page-type" content="software" />
-        <meta name="site-kind" content="software" />
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="antialiased min-h-screen selection:bg-cyan-500/20 selection:text-cyan-400">
+      <body className="min-h-screen antialiased">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:px-4 focus:py-2 type-14 font-semibold"
+          style={{
+            backgroundColor: "var(--accent)",
+            color: "var(--accent-ink)",
+          }}
+        >
+          Skip to main content
+        </a>
         {children}
       </body>
     </html>
