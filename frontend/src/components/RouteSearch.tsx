@@ -390,7 +390,6 @@ export default function RouteSearch({
             <button
               type="submit"
               disabled={loading}
-              aria-label="Search live fares"
               className="primary-action-btn w-full"
             >
               {loading ? (

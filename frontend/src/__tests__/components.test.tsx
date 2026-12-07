@@ -102,7 +102,7 @@ describe("Rebuilt Core Views & Accessibility", () => {
     expect(comboboxes).toHaveLength(2);
     expect(comboboxes[0]).toHaveAttribute("aria-autocomplete", "list");
 
-    fireEvent.click(screen.getByRole("button", { name: /search live fares/i }));
+    fireEvent.click(screen.getByRole("button", { name: /search fares/i }));
     expect(screen.getByRole("alert")).toHaveTextContent(/must differ/i);
     expect(onSearch).not.toHaveBeenCalled();
   });

@@ -89,14 +89,14 @@ export default function Header({
     >
       <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
         {/* Brand */}
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-3 shrink-0">
           <a
             href="#overview"
             onClick={(e) => {
               e.preventDefault();
               onNavigate("overview");
             }}
-            className="flex items-center gap-3 rounded-lg focus-visible:outline-none"
+            className="flex items-center gap-2.5 rounded-lg focus-visible:outline-none"
           >
             <div
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
@@ -104,13 +104,13 @@ export default function Header({
             >
               <Plane className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
             </div>
-            <div className="min-w-0">
+            <div>
               <div className="flex items-center gap-2">
                 <span className="font-display type-20 font-bold" style={{ color: "var(--text-primary)" }}>
                   NAPIER
                 </span>
                 <span
-                  className="font-mono-data type-12 rounded px-1.5 py-0.5 font-medium"
+                  className="hidden sm:inline-block font-mono-data type-12 rounded px-1.5 py-0.5 font-medium"
                   style={{
                     backgroundColor: "var(--accent-soft)",
                     color: "var(--accent)",
@@ -119,46 +119,15 @@ export default function Header({
                   2.0
                 </span>
               </div>
-              <p className="hidden sm:block type-12 truncate" style={{ color: "var(--text-muted)" }}>
-                Airfare Index &amp; Route Telemetry
+              <p className="hidden sm:block type-12 whitespace-nowrap" style={{ color: "var(--text-muted)" }}>
+                Airfare Index &amp; Telemetry
               </p>
             </div>
           </a>
-
-          {/* Status indicators (desktop xl) */}
-          <div className="hidden xl:flex items-center gap-2 pl-2">
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 type-12 font-medium"
-              style={{ backgroundColor: backendBadge.bg, color: backendBadge.color }}
-            >
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: backendBadge.color }}
-                aria-hidden="true"
-              />
-              {backendBadge.label}
-            </span>
-
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 type-12 font-medium"
-              style={{ backgroundColor: "var(--surface-raised)", color: rtBadge.color }}
-              title={`Supabase Realtime: ${rtBadge.label}`}
-            >
-              {realtimeStatus === "OFFLINE" ? (
-                <WifiOff className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-              ) : (
-                <Wifi className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-              )}
-              <span>{rtBadge.label}</span>
-              {pendingDraftCount > 0 ? (
-                <span className="font-mono-data">({pendingDraftCount} queued)</span>
-              ) : null}
-            </span>
-          </div>
         </div>
 
         {/* Desktop Nav */}
-        <nav className="hidden lg:flex items-center gap-1" aria-label="Primary sections">
+        <nav className="hidden lg:flex items-center gap-1 min-w-0" aria-label="Primary sections">
           {NAV_ITEMS.map((item) => {
             const isActive = activeSection === item.id;
             return (
@@ -170,7 +139,7 @@ export default function Header({
                   onNavigate(item.id);
                 }}
                 aria-current={isActive ? "page" : undefined}
-                className="napier-transition rounded-lg px-3 py-2 type-14 font-medium whitespace-nowrap"
+                className="napier-transition rounded-lg px-2.5 py-2 type-14 font-medium whitespace-nowrap"
                 style={{
                   backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
                   color: isActive ? "var(--accent)" : "var(--text-muted)",
@@ -183,51 +152,40 @@ export default function Header({
         </nav>
 
         {/* Actions */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={onOpenCommandPalette}
-            aria-label="Open command palette (Ctrl+K)"
+            aria-label="Search commands and routes (Ctrl+K)"
             title="Command palette (Ctrl+K)"
-            className="secondary-action-btn px-3"
+            className="secondary-action-btn px-2.5 sm:px-3"
           >
             <Command className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             <span className="hidden md:inline type-14">Search</span>
-            <kbd
-              className="hidden md:inline-block font-mono-data type-12 rounded px-1.5 py-0.5"
-              style={{
-                backgroundColor: "var(--surface-raised)",
-                border: "1px solid var(--border)",
-                color: "var(--text-muted)",
-              }}
-            >
-              K
-            </kbd>
           </button>
 
           <button
             type="button"
             onClick={handleCopy}
-            aria-label={copied ? "Share link copied" : "Copy shareable route link"}
+            aria-label={copied ? "Share link copied" : "Share route link"}
             title="Copy shareable link"
-            className="interactive-icon-btn px-2.5 gap-1.5"
+            className="hidden sm:inline-flex interactive-icon-btn px-2.5 gap-1.5"
           >
             {copied ? (
               <Check className="h-4 w-4" style={{ color: "var(--success)" }} strokeWidth={1.75} aria-hidden="true" />
             ) : (
               <Share2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             )}
-            <span className="hidden xl:inline type-14">{copied ? "Copied" : "Share"}</span>
+            <span className="hidden 2xl:inline type-14">{copied ? "Share copied" : "Share"}</span>
           </button>
-
           {googleFlightsUrl ? (
             <a
               href={googleFlightsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Verify fares on Google Flights India"
+              aria-label="Google Flights India"
               title="Open on Google Flights India"
-              className="hidden sm:inline-flex secondary-action-btn px-3"
+              className="hidden xl:inline-flex secondary-action-btn px-3"
             >
               <span>Google Flights</span>
               <ExternalLink className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -237,8 +195,8 @@ export default function Header({
           <button
             type="button"
             onClick={onOpenAssistant}
-            aria-label="Open AI Route Copilot"
-            className="primary-action-btn px-3"
+            aria-label="Copilot AI route assistant"
+            className="primary-action-btn px-2.5 sm:px-3"
           >
             <Sparkles className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             <span className="hidden sm:inline">Copilot</span>
@@ -274,6 +232,44 @@ export default function Header({
         </div>
       </div>
 
+      {/* Compact live status bar */}
+      <div
+        className="w-full"
+        style={{ backgroundColor: "var(--surface-raised)", borderTop: "1px solid var(--border)" }}
+      >
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-1.5 sm:px-6 lg:px-8 type-12">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: backendBadge.color }}>
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: backendBadge.color }}
+                aria-hidden="true"
+              />
+              {backendBadge.label}
+            </span>
+
+            <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: rtBadge.color }}>
+              {realtimeStatus === "OFFLINE" ? (
+                <WifiOff className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <Wifi className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              )}
+              <span>Realtime: {rtBadge.label}</span>
+            </span>
+          </div>
+
+          {pendingDraftCount > 0 ? (
+            <span className="font-mono-data font-medium" style={{ color: "var(--warning)" }}>
+              {pendingDraftCount} offline draft(s) queued
+            </span>
+          ) : (
+            <span className="hidden sm:inline" style={{ color: "var(--text-muted)" }}>
+              Press Ctrl+K for command palette
+            </span>
+          )}
+        </div>
+      </div>
+
       {/* Mobile Navigation Drawer */}
       {mobileOpen ? (
         <nav
@@ -303,6 +299,15 @@ export default function Header({
               </a>
             );
           })}
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="sm:hidden flex w-full min-h-[44px] items-center justify-between rounded-lg px-3 py-2 type-14 font-medium"
+            style={{ color: "var(--text-primary)" }}
+          >
+            <span>{copied ? "Share link copied" : "Copy Shareable Link"}</span>
+            <Share2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          </button>
           {googleFlightsUrl ? (
             <a
               href={googleFlightsUrl}

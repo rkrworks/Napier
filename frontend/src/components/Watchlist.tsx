@@ -245,8 +245,8 @@ export default function Watchlist({
 
       {/* Add / Edit Form */}
       <form onSubmit={handleSubmit} className="surface-raised p-4 space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
-          <div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+          <div className="lg:col-span-1">
             <label htmlFor={originId} className="block type-12 font-semibold mb-1" style={{ color: "var(--text-muted)" }}>
               Origin
             </label>
@@ -260,12 +260,12 @@ export default function Watchlist({
                 setOrigin(v);
                 persistDraft({ origin: v });
               }}
-              className="napier-input font-mono-data font-semibold"
+              className="napier-input font-mono-data font-semibold text-center px-2"
               placeholder="DEL"
             />
           </div>
 
-          <div>
+          <div className="lg:col-span-2">
             <label htmlFor={destId} className="block type-12 font-semibold mb-1" style={{ color: "var(--text-muted)" }}>
               Destination
             </label>
@@ -279,12 +279,12 @@ export default function Watchlist({
                 setDestination(v);
                 persistDraft({ destination: v });
               }}
-              className="napier-input font-mono-data font-semibold"
+              className="napier-input font-mono-data font-semibold text-center px-2"
               placeholder="BOM"
             />
           </div>
 
-          <div>
+          <div className="lg:col-span-3">
             <label htmlFor={dateId} className="block type-12 font-semibold mb-1" style={{ color: "var(--text-muted)" }}>
               Departure Date
             </label>
@@ -300,7 +300,7 @@ export default function Watchlist({
             />
           </div>
 
-          <div>
+          <div className="lg:col-span-2">
             <label htmlFor={priceId} className="block type-12 font-semibold mb-1" style={{ color: "var(--text-muted)" }}>
               Target (INR)
             </label>
@@ -319,7 +319,7 @@ export default function Watchlist({
             />
           </div>
 
-          <div>
+          <div className="lg:col-span-2">
             <label htmlFor={notesId} className="block type-12 font-semibold mb-1" style={{ color: "var(--text-muted)" }}>
               Notes
             </label>
@@ -336,7 +336,7 @@ export default function Watchlist({
             />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="lg:col-span-2 flex items-center gap-2">
             <button type="submit" disabled={submitting} className="primary-action-btn flex-1">
               <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               <span>{submitting ? "Saving..." : editingId ? "Update" : "Watch"}</span>

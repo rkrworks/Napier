@@ -170,8 +170,8 @@ export default function CorridorCompare({ corridors, onChangeCorridors }: Corrid
               ) : null}
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              <div>
+            <div className="grid grid-cols-2 sm:grid-cols-12 gap-2">
+              <div className="sm:col-span-3">
                 <label htmlFor={`cmp-o-${idx}`} className="sr-only">
                   Corridor {idx + 1} Origin
                 </label>
@@ -181,10 +181,10 @@ export default function CorridorCompare({ corridors, onChangeCorridors }: Corrid
                   maxLength={3}
                   value={slot.origin}
                   onChange={(e) => updateSlot(idx, { origin: e.target.value.toUpperCase() })}
-                  className="napier-input font-mono-data font-semibold text-center"
+                  className="napier-input font-mono-data font-semibold text-center px-1"
                 />
               </div>
-              <div>
+              <div className="sm:col-span-3">
                 <label htmlFor={`cmp-d-${idx}`} className="sr-only">
                   Corridor {idx + 1} Destination
                 </label>
@@ -194,10 +194,10 @@ export default function CorridorCompare({ corridors, onChangeCorridors }: Corrid
                   maxLength={3}
                   value={slot.destination}
                   onChange={(e) => updateSlot(idx, { destination: e.target.value.toUpperCase() })}
-                  className="napier-input font-mono-data font-semibold text-center"
+                  className="napier-input font-mono-data font-semibold text-center px-1"
                 />
               </div>
-              <div>
+              <div className="col-span-2 sm:col-span-6">
                 <label htmlFor={`cmp-dt-${idx}`} className="sr-only">
                   Corridor {idx + 1} Date
                 </label>

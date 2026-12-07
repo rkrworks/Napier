@@ -117,25 +117,21 @@ export default function AssistantDrawer({
     }
   };
 
+  if (!open) return null;
+
   return (
     <>
       <div
         onClick={onClose}
         aria-hidden="true"
-        className={`napier-transition fixed inset-0 z-50 bg-black/50 ${
-          open ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
-        }`}
+        className="fixed inset-0 z-50 bg-black/50"
       />
 
       <aside
-        inert={!open ? true : undefined}
-        aria-hidden={!open ? true : undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby="copilot-title"
-        className={`napier-transition fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col ${
-          open ? "translate-x-0" : "translate-x-full"
-        }`}
+        className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col"
         style={{
           backgroundColor: "var(--surface)",
           borderLeft: "1px solid var(--border)",
